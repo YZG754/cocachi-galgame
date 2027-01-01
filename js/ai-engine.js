@@ -59,6 +59,8 @@ return s;
 }
 function aiEngineFetch(fetchImpl,url,init){
 try{
+/* 3 分钟硬超时：挂死的请求要真正断开，不能一直占着连接 */
+if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout&&init&&!init.signal)init.signal=AbortSignal.timeout(180000);
 var r=fetchImpl(url,init);
 if(r&&typeof r.catch==='function')return r.catch(function(e){throw aiEngineFriendlyError(e)});
 return r;

@@ -6,8 +6,8 @@ var TRK_ZH={Upbeat1:'明快日常一',Upbeat2:'明快日常二',Upbeat3:'活力'
 /* 素材版本号 QYW_BUILD：由 tools/gen-precache.js 按 precache 版本自动盖戳（脚本算哈希时把这一行按空值归一化，不会自引用）。
    本地素材 URL 统一经 assetV 带上 ?v=<版本>：同名文件换了内容、版本一变就是新地址，浏览器 HTTP 缓存里的旧图自然作废；
    版本为空（没盖戳）时不加参数，和旧行为一致。外链 / data / blob 不动。 */
-var QYW_BUILD='b081d6fc0f';
-function assetV(u){if(!u||typeof u!=='string')return u;if(/^(https?:)?\/\//.test(u)||u.indexOf('data:')===0||u.indexOf('blob:')===0)return u;if(!QYW_BUILD)return u;return u+(u.indexOf('?')<0?'?v=':'&v=')+QYW_BUILD}
+var QYW_BUILD='bf2171a973';
+function assetV(u){if(!u||typeof u!=='string')return u;var cu=window.QYW_CUSTOM&&window.QYW_CUSTOM.url(u);if(cu)return cu;if(/^(https?:)?\/\//.test(u)||u.indexOf('data:')===0||u.indexOf('blob:')===0)return u;if(!QYW_BUILD)return u;return u+(u.indexOf('?')<0?'?v=':'&v=')+QYW_BUILD}
 window.assetV=assetV;
 function img(n){if(ASSETS&&ASSETS[n])return assetV(ASSETS[n]);var d=n.indexOf('spr_')===0?'sprites':n.indexOf('cg_')===0?'cg':'bg';return assetV('assets/'+d+'/'+n+'.webp')}
 var IS_TOUCH=('ontouchstart' in window)||navigator.maxTouchPoints>0;
@@ -214,7 +214,7 @@ function slotBase(id){if(!id)return id;if(id==='C')return 'llc';if(id==='playerx
 function slotFile(slot){
   if(!slot)return null;
   if(slot.id==='player'&&typeof V!=='undefined'&&V&&V.roleplayChar){ /* 扮演模式：主角槽位显示所扮角色本人的立绘（原版，不带性转） */
-    if(V.roleplayChar==='llc')return sprName((V.swp&&V.swp.player)?'g':'b',slot.o||'sch',slot.e||'nrm'); /* 扮演陆临川：版本跟着主角当前性别走（锁原版开局演女版、局内变性也跟着翻） */
+    if(V.roleplayChar==='llc'&&!(window.QYW_EDITOR&&QYW_EDITOR.active&&QYW_EDITOR.prefixOf('llc')!=='llcb'))return sprName((V.swp&&V.swp.player)?'g':'b',slot.o||'sch',slot.e||'nrm'); /* 扮演陆临川：版本跟着主角当前性别走（锁原版开局演女版、局内变性也跟着翻） */
     slot={id:V.roleplayChar,e:slot.e,o:slot.o,g:slot.g};
   }
   var _ed=window.QYW_EDITOR;

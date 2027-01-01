@@ -174,7 +174,13 @@ aiSlotMigrate();
 try{
 var copy=JSON.parse(JSON.stringify({v:1,time:Date.now(),state:AIS}));
 (copy.state.items||[]).forEach(function(it){if(String(it.imageUrl||'').indexOf('data:')===0)it.imageUrl=''});
-localStorage.setItem(aiSlotKey(aiSlotCur()),JSON.stringify(copy))}catch(e){}
+var key=aiSlotKey(aiSlotCur());
+try{localStorage.setItem(key,JSON.stringify(copy))}
+catch(full){ /* 空间不足：只保留最近 5 个回溯快照再写一次，保住当前进度 */
+copy.state.snaps=(copy.state.snaps||[]).slice(-5);
+localStorage.setItem(key,JSON.stringify(copy));
+aiToast('存储空间不足：本存档只保留了最近 5 个回溯点，建议导出备份',1)}
+return true}catch(e){aiToast('存档失败！请立即导出备份或清理浏览器存储空间',1);return false}
 }
 function aiLoad(n){
 try{var d=JSON.parse(aiSlotRaw((n>=1&&n<=4)?n:aiSlotCur())||'null');if(!d||!d.state)return null;
@@ -1899,7 +1905,7 @@ l.innerHTML='';
 var hint=aiEl('rwh');
 if(hint)hint.textContent='回到之前某个回合重新选：好感、场景、立绘、音乐、道具都会还原到那一回合，之后的剧情作废，AI 也不会再记得。点一行直接跳回去，也可以按「回退一回合」一步一步退。';
 var one=document.createElement('button');one.className='rwi';one.id='aiBackOne';
-one.innerHTML='<b>↶ 回退一回合</b><span>回到第 '+Math.max(0,AIS.turn-1)+' 回合（当前第 '+AIS.turn+' 回合）</span>';
+one.innerHTML='<b>↶ 回退一回合</b><span>回到第 '+Math.max(0,(Number(AIS.turn)||0)-1)+' 回合（当前第 '+(Number(AIS.turn)||0)+' 回合）</span>';
 one.onclick=function(e){e.stopPropagation();if(aiBacktrackOne()){var rw=aiEl('rw');if(rw)rw.classList.remove('on')}};
 l.appendChild(one);
 var snaps=(AIS.snaps||[]).slice().sort(function(a,b){return b.turn-a.turn});
@@ -2588,12 +2594,13 @@ aiCloseSlots();
 var go=aiSlotGo;aiSlotGo=null;
 if(go)go();
 }
+function aiEsc(t){return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function aiSlotSummaryHtml(inf){
 if(!inf)return '<span class="ai-slot-empty">（空）</span>';
 var tags=[];
 if(inf.roleplay&&typeof CHARACTERS!=='undefined'&&CHARACTERS[inf.roleplay])tags.push('扮演：'+CHARACTERS[inf.roleplay].name);
 var when=inf.time?new Date(inf.time).toLocaleString('zh-CN',{hour12:false}):'';
-return '<b>'+inf.pn+'</b> · '+(inf.date||'')+' · 第 '+(inf.turn||0)+' 回合'+(tags.length?' · '+tags.join(' '):'')+(when?'<br><span class="ai-slot-time">'+when+' 保存</span>':'');
+return '<b>'+aiEsc(String(inf.pn))+'</b> · '+aiEsc(String(inf.date||''))+' · 第 '+(Number(inf.turn)||0)+' 回合'+(tags.length?' · '+aiEsc(tags.join(' ')):'')+(when?'<br><span class="ai-slot-time">'+when+' 保存</span>':'');
 }
 function aiRenderSlots(){
 var box=aiEl('aiSlotList');if(!box)return;
@@ -2668,9 +2675,9 @@ var inf=aiSlotInfo(n);
 if(inf&&aiSlotArm!==n){aiSlotArm=n;aiRenderSlots();aiToast('存档位 '+n+' 已有存档，再点一次确认覆盖',1);return}
 aiSlotArm=0;
 aiSlotSet(n);
-aiSave();
+var ok=aiSave();
 aiRenderSlots();
-aiToast('已存入存档位 '+n);
+if(ok)aiToast('已存入存档位 '+n);
 }
 function aiSlotExport(n){
 var raw=aiSlotRaw(n);if(!raw){aiToast('这个存档位是空的',1);return}
@@ -2696,8 +2703,11 @@ rd.onload=function(){
 try{
 var obj=JSON.parse(String(rd.result||''));
 if(!obj||typeof obj!=='object'||!obj.state||typeof obj.state!=='object')throw new Error('bad');
+var old=localStorage.getItem(aiSlotKey(n));
 localStorage.setItem(aiSlotKey(n),JSON.stringify(obj));
-if(!aiLoad(n))throw new Error('bad2');
+if(!aiLoad(n)){ /* 坏文件：把原来的存档放回去 */
+if(old===null)localStorage.removeItem(aiSlotKey(n));else localStorage.setItem(aiSlotKey(n),old);
+throw new Error('bad2')}
 aiRenderSlots();
 aiToast('已导入到存档位 '+n);
 }catch(e){aiToast('导入失败：这不是有效的存档文件',1)}

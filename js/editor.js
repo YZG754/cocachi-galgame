@@ -1,5 +1,5 @@
 /* ---- 栖云物语 · 内置 galgame 编辑器 ----
-   玩家不用改代码，在游戏里改角色 / 世界设定 / 随机开局 / 结局，存 localStorage
+   玩家不用改代码，在游戏里改角色 / 世界设定 / 随机开局 / 结局 / 系统提示词附加指令，存 localStorage
    （键 qyw_editor_data），刷新后覆盖 CHARACTERS、AI_ROMANCE、AI_SWAPPABLE、
    AI_SETTING、RANDOM_OPENINGS、AI_ENDINGS 等全局数据，改成自己的 galgame。
    可导出/导入 JSON 设定包分享，一键恢复默认。
@@ -20,6 +20,7 @@
 (function(){
 'use strict';
 var LS_KEY='qyw_editor_data';
+var PROMPT_KEY='qyw_prompt_extra';   /* 自定义系统提示词附加指令的镜像键（主存仍在编辑数据里，随设定包走） */
 function clone(o){return JSON.parse(JSON.stringify(o))}
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 
@@ -41,6 +42,16 @@ Object.keys(DEF_SPRITES).forEach(function(id){
     (PREFIX_FILES[p]=PREFIX_FILES[p]||[]).push(f);
   });
 });
+var CUS=window.QYW_CUSTOM,OWNER_LABEL={};
+function addCustomPrefixes(){
+  CUS.list().forEach(function(a){
+    if(a.type!=='sprite')return;
+    var p=a.name.split('_')[1],l=PREFIX_FILES[p]=PREFIX_FILES[p]||[];
+    if(l.indexOf(a.name)<0)l.push(a.name);
+    OWNER_LABEL[p]=a.label;PREFIX_OWNER[p]=p;
+  });
+}
+addCustomPrefixes();
 var PREFIX_PAIR={llcb:'llcg',llcg:'llcb',player:'playerx',playerx:'player',
   swq:'swqx',swqx:'swq',lxy:'lxyx',lxyx:'lxy',xqy:'xqyx',xqyx:'xqy',wsy:'wsyg',wsyg:'wsy'};
 function defaultPrefix(id){return id==='llc'?'llcb':id}
@@ -73,7 +84,8 @@ function defaultData(){
     }),
     setting:clone(DEF_SETTING),
     openings:clone(DEF_OPENINGS),
-    endings:clone(DEF_ENDINGS)
+    endings:clone(DEF_ENDINGS),
+    promptExtra:''
   };
 }
 var ID_RE=/^[a-z][a-z0-9_]*$/;
@@ -131,12 +143,12 @@ function normalizeData(raw){
     var e=raw.endings[k];if(!e)return;
     endings[k]={n:String(e.n||endings[k].n),tag:String(e.tag||endings[k].tag),d:String(e.d||endings[k].d)};
   });
-  return {data:{version:1,characters:chars,setting:setting,openings:openings,endings:endings}};
+  return {data:{version:1,characters:chars,setting:setting,openings:openings,endings:endings,promptExtra:String(raw.promptExtra||'').slice(0,20000)}};
 }
 
 /* ---------- 应用覆盖 ---------- */
 var ED=window.QYW_EDITOR={
-  active:false,data:null,
+  active:false,data:null,promptExtra:'',
   _prefix:{},_swappedPrefix:{},_romance:DEF_ROMANCE.slice(),
   nameOf:function(id){return (typeof CHARACTERS!=='undefined'&&CHARACTERS[id])?CHARACTERS[id].name:null},
   romance:function(){return ED._romance.slice()},
@@ -216,7 +228,10 @@ function wrapEngine(data){
   AI_ENGINE.buildPromptLines=function(roleplayId){
     var t=oBuild.call(AI_ENGINE,roleplayId);
     if(!ED.active)return t;
-    return subst(t)+'\n'+overrideNote(ED.data);
+    var out=subst(t)+'\n'+overrideNote(ED.data);
+    var extra=String(ED.promptExtra||'').trim();
+    if(extra)out+='\n\n【玩家自定义系统指令（最高优先：玩家在内置编辑器「系统提示词」页亲手写的附加指令，与前面任何说法冲突时以本节为准；但输出 JSON 格式和工具调用规则仍须遵守，否则画面无法渲染）】\n'+extra;
+    return out;
   };
   AI_ENGINE.buildAiContext=function(state,playerAction){
     var t=oCtx.call(AI_ENGINE,state,playerAction);
@@ -232,7 +247,7 @@ function wrapEngine(data){
   };
 }
 function applyData(data){
-  ED.data=data;ED.active=true;
+  ED.data=data;ED.active=true;ED.promptExtra=String(data.promptExtra||'');
   ED._prefix={};ED._swappedPrefix={};
   /* CHARACTERS 原地重填 */
   Object.keys(CHARACTERS).forEach(function(k){delete CHARACTERS[k]});
@@ -310,8 +325,76 @@ if(saved)applyData(saved);
 
 /* ---------- 编辑器界面 ---------- */
 var work=null,selIdx=0,tab='chars',dirty=false;
+var BAK_KEY='qyw_editor_backup';
+var hist=[],hpos=0,htimer=null;
+function flushHist(){
+  if(!htimer)return;
+  clearTimeout(htimer);htimer=null;
+  var s=JSON.stringify(work);
+  if(s===hist[hpos])return;
+  hist=hist.slice(0,hpos+1);hist.push(s);
+  if(hist.length>100)hist.shift();
+  hpos=hist.length-1;syncHistBtns();
+}
+function syncHistBtns(){
+  var u=el('edUndo'),r=el('edRedo');
+  if(u)u.disabled=hpos<=0&&!htimer;
+  if(r)r.disabled=hpos>=hist.length-1;
+}
+function travel(step){
+  flushHist();
+  var p=hpos+step;if(p<0||p>=hist.length)return;
+  hpos=p;work=JSON.parse(hist[p]);
+  selIdx=Math.max(0,Math.min(selIdx,work.characters.length-1));
+  dirty=p!==0;showErr('');renderAll();
+}
+/* 覆盖/清除本机设定前留一份备份，误操作可找回 */
+function backup(){
+  try{var cur=localStorage.getItem(LS_KEY);if(cur)localStorage.setItem(BAK_KEY,cur)}catch(e){}
+}
+function reload(){dirty=false;location.reload()}
+function save(){
+  var pe=String(work.promptExtra||'').trim();
+  if(pe&&pe!==String(ED.promptExtra||'').trim()&&
+     !confirm('⚠ 慎改确认：你改了系统提示词附加指令。\n改坏可能导致 AI 不出选项 / 不切立绘 / 剧情失控。\n确定保存并刷新生效吗？（改坏了可在编辑器「系统提示词」页清空恢复默认）'))return;
+  var norm=normalizeData(work);
+  if(norm.error){showErr('保存失败：'+norm.error);return}
+  showErr('');
+  backup();
+  try{localStorage.setItem(LS_KEY,JSON.stringify(norm.data));localStorage.setItem(PROMPT_KEY,norm.data.promptExtra||'')}
+  catch(e){showErr('保存失败：浏览器不让写本地存储（无痕模式或空间已满）');return}
+  reload();
+}
+/* 改角色 id 时，别人的关系和开局里的引用一起改，否则保存时会被静默丢掉 */
+function renameId(c,from,to){
+  if(from===to||!ID_RE.test(to)||work.characters.some(function(o){return o!==c&&(o.id===to||o.id===from)}))return false;
+  work.characters.forEach(function(o){
+    if(o.rel&&Object.prototype.hasOwnProperty.call(o.rel,from)){o.rel[to]=o.rel[from];delete o.rel[from]}
+  });
+  work.openings.forEach(function(o){o.chars=o.chars.map(function(x){return x===from?to:x})});
+  return true;
+}
+function healthCheck(){
+  var out=[],ids={};
+  var norm=normalizeData(work);
+  if(norm.error)out.push('【无法保存】'+norm.error);
+  work.characters.forEach(function(c){
+    ids[c.id]=1;
+    if(c.id!=='player'&&!String(c.persona).trim())out.push('角色「'+c.name+'」没写人设');
+  });
+  if(!work.characters.some(function(c){return c.romance}))out.push('没有任何可攻略角色');
+  if(!work.openings.length)out.push('没有随机开局，AI 开场失败时将无兜底');
+  work.openings.forEach(function(o,i){
+    if(!String(o.event).trim())out.push('开局 '+(i+1)+' 没写事件');
+    var bad=o.chars.filter(function(id){return !ids[id]||id==='player'});
+    if(bad.length)out.push('开局 '+(i+1)+' 的在场角色无效（保存时会丢弃）：'+bad.join('、'));
+  });
+  return out;
+}
 function el(id){return document.getElementById(id)}
-function setDirty(v){dirty=v;var s=el('edStatus');if(s)s.textContent=v?'有未保存的修改':(ED.active?'当前已应用编辑器设定（刷新后仍生效）':'当前使用默认设定')}
+function setDirty(v){dirty=v;
+  if(v){clearTimeout(htimer);htimer=setTimeout(flushHist,500)}
+  syncHistBtns();var s=el('edStatus');if(s)s.textContent=v?'有未保存的修改':(ED.active?'当前已应用编辑器设定（刷新后仍生效）':'当前使用默认设定')}
 function field(label,inner,hint){
   return '<label class="ed-f"><span>'+esc(label)+'</span>'+inner+(hint?'<small>'+esc(hint)+'</small>':'')+'</label>';
 }
@@ -320,7 +403,7 @@ function textArea(attr,val,rows){return '<textarea class="ed-in ed-ta" data-f="'
 function prefixOptions(cur){
   var opts='<option value="">（无立绘：只出文字）</option>';
   Object.keys(PREFIX_FILES).sort().forEach(function(p){
-    var owner=PREFIX_OWNER[p],on=owner==='player'?'主角':(DEF_CHARS[owner]?DEF_CHARS[owner].name:owner);
+    var owner=PREFIX_OWNER[p],on=OWNER_LABEL[p]?'自定义：'+OWNER_LABEL[p]:owner==='player'?'主角':(DEF_CHARS[owner]?DEF_CHARS[owner].name:owner);
     opts+='<option value="'+p+'"'+(p===cur?' selected':'')+'>'+esc(on)+' · '+p+'（'+PREFIX_FILES[p].length+' 张）</option>';
   });
   return opts;
@@ -357,7 +440,7 @@ function renderCharForm(){
   var box=el('edCharForm');if(!box)return;
   var c=work.characters[selIdx];if(!c){box.innerHTML='';return}
   var isPlayer=c.id==='player';
-  var preview=c.spritePrefix?('assets/sprites/spr_'+c.spritePrefix+'_'+(outfitsOfPrefix(c.spritePrefix)[0]||'sch')+'_nrm.webp'):'';
+  var preview=c.spritePrefix?assetV('assets/sprites/spr_'+c.spritePrefix+'_'+(outfitsOfPrefix(c.spritePrefix)[0]||'sch')+'_nrm.webp'):'';
   box.innerHTML=
     (isPlayer?'<div class="ed-note">主角就是玩家本人：名字和性别开局时自定，这里只能改身份、外貌等设定，不能删、不能改 id，也不要给主角写性格（性格由玩家的选择决定）。</div>':'')+
     (c.id==='llc'?'<div class="ed-note">陆临川是同桌主线角色（药水变性、好感主线都挂在他身上）。可以改名改人设；删掉他这些功能会降级，不建议删。</div>':'')+
@@ -377,14 +460,14 @@ function renderCharForm(){
     field('拒绝台词 refuse（玩家想拿他/她的名字起名时）',textIn('refuse',c.refuse,''))+
     '<div class="ed-grid2">'+
     field('立绘（从已有素材里选一套）','<select class="ed-in" data-f="spritePrefix">'+prefixOptions(c.spritePrefix)+'</select>',
-      '纯静态站点没有后端，不能上传图片；想用自己的立绘请按修改指南把文件放进 assets/sprites。没立绘的角色 AI 只出文字，不会报错。')+
+      '想用自己的立绘，先到「素材与标题」页上传。没立绘的角色 AI 只出文字。')+
     '<div class="ed-f"><span>立绘预览</span>'+(preview?'<img class="ed-prev" src="'+preview+'" alt="">':'<div class="ed-noprev">无立绘</div>')+'</div>'+
     '</div>'+
     '<div class="ed-checks">'+
     '<label><input type="checkbox" data-f="romance"'+(c.romance?' checked':'')+(isPlayer?' disabled':'')+'> 可攻略（有好感度）</label>'+
     '<label><input type="checkbox" data-f="swappable"'+(c.swappable?' checked':'')+'> 可性转（喝药水变性）</label>'+
     '</div>'+
-    (isPlayer?'':'<button class="dbtn warn" id="edDelChar">删除这个角色</button>');
+    (isPlayer?'':'<div class="ed-row"><button class="dbtn" id="edDupChar">复制这个角色</button><button class="dbtn warn" id="edDelChar">删除这个角色</button></div>');
   box.querySelectorAll('[data-f]').forEach(function(inp){
     var f=inp.dataset.f;
     if(isPlayer&&(f==='id'||f==='name'))inp.disabled=true;
@@ -398,6 +481,19 @@ function renderCharForm(){
       if(f==='spritePrefix')renderCharForm();
     });
   });
+  var idIn=box.querySelector('[data-f="id"]'),oldId=c.id;
+  idIn.addEventListener('change',function(){
+    if(renameId(c,oldId,c.id))oldId=c.id;
+    setDirty(true);
+  });
+  var dup=el('edDupChar');
+  if(dup)dup.onclick=function(){
+    var n=1,id;
+    do{id='char'+n;n++}while(work.characters.some(function(o){return o.id===id}));
+    var copy=clone(c);copy.id=id;copy.name=c.name+'（副本）';
+    work.characters.splice(selIdx+1,0,copy);selIdx++;
+    setDirty(true);renderCharList();renderCharForm();
+  };
   var del=el('edDelChar');
   if(del)del.onclick=function(){
     var msg=c.id==='llc'?'陆临川是同桌主线角色，删掉后药水/好感主线会降级。确定删除「'+c.name+'」吗？':'确定删除「'+c.name+'」吗？保存后他/她就不会再出场了。';
@@ -475,40 +571,141 @@ function renderEndings(){
     });
   });
 }
+var TYPE_NAME={bg:'背景',cg:'CG',bgm:'音乐',sprite:'立绘'};
+var EXPRS=['nrm','hap','shy','sur','ann','irr','dis','cry','cnf','thk','daz','cur'];
+function renderAssets(){
+  var box=el('edAssets');if(!box)return;
+  var b=CUS.brand(),groups={};
+  CUS.list().forEach(function(a){
+    var k=a.type==='sprite'?a.name.split('_')[1]:a.name;
+    (groups[k]=groups[k]||{type:a.type,label:a.label,names:[]}).names.push(a.name);
+  });
+  box.innerHTML=
+    '<div class="ed-card"><div class="ed-card-h"><b>标题画面</b></div>'+
+    field('游戏名',textIn('title',b.title||'',document.title))+field('副标题',textIn('sub',b.sub||'',''))+field('标语',textIn('tag',b.tag||'',''))+
+    '<button class="dbtn" id="edBrand">应用标题</button></div>'+
+    '<div class="ed-card"><div class="ed-card-h"><b>上传素材</b></div>'+
+    field('类型','<select class="ed-in" id="edType">'+Object.keys(TYPE_NAME).map(function(k){return '<option value="'+k+'">'+TYPE_NAME[k]+'</option>'}).join('')+'</select>')+
+    field('名称','<input class="ed-in" id="edName" maxlength="20" placeholder="如 雨夜天台 / 林小满">')+
+    field('给 AI 的说明（背景、CG、音乐什么时候用）','<input class="ed-in" id="edDesc">')+
+    field('选择文件','<input class="ed-in" type="file" id="edFile" multiple accept="image/*,audio/*">','立绘可一次选多张表情，文件名以表情代号结尾（'+EXPRS.join(' ')+'），如 xiaoman_hap.png；必须有一张 nrm（只选一张时自动当作 nrm）。建议用透明背景。')+
+    '<button class="dbtn" id="edUp">上传</button></div>'+
+    Object.keys(groups).map(function(k){var g=groups[k];
+      return '<div class="ed-card"><div class="ed-card-h"><b>'+TYPE_NAME[g.type]+' · '+esc(g.label)+(g.type==='sprite'?'（'+g.names.length+' 张）':'')+'</b><button class="dbtn warn" data-del="'+esc(k)+'">删除</button></div></div>';
+    }).join('');
+  el('edBrand').onclick=function(){
+    var v={};box.querySelectorAll('[data-f]').forEach(function(i){v[i.dataset.f]=i.value.trim()});
+    CUS.setBrand(v);showErr('');alert('标题已应用');
+  };
+  el('edUp').onclick=function(){
+    var type=el('edType').value,label=el('edName').value.trim(),desc=el('edDesc').value.trim();
+    var files=Array.prototype.slice.call(el('edFile').files);
+    var safe=label.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g,'').slice(0,20);
+    if(!safe||!files.length){showErr('请填名称并选择文件');return}
+    var kind=type==='bgm'?'audio/':'image/';
+    if(files.some(function(f){return f.type.indexOf(kind)!==0||f.size>15728640})){showErr('文件类型不对，或单个超过 15MB');return}
+    var jobs=[];
+    if(type==='sprite'){
+      var p='u'+Date.now().toString(36)+'z',got={};
+      files.forEach(function(f){
+        var m=/([a-z]{3})\.[^.]+$/i.exec(f.name),e=m&&m[1].toLowerCase();
+        if(files.length===1)e='nrm';
+        if(EXPRS.indexOf(e)>=0)got[e]=f;
+      });
+      if(!got.nrm){showErr('立绘需要一张以 nrm 结尾的常态图');return}
+      Object.keys(got).forEach(function(e){['sch','cas'].forEach(function(o){jobs.push([{type:type,name:'spr_'+p+'_'+o+'_'+e,label:label,desc:desc},got[e]])})});
+    }else{
+      var name=(type==='cg'?'cg_自_':'自_')+safe;
+      if(CUS.list().some(function(a){return a.name===name})){showErr('已有同名素材');return}
+      jobs.push([{type:type,name:name,label:label,desc:desc||label},files[0]]);
+    }
+    jobs.reduce(function(c,j){return c.then(function(){return CUS.add(j[0],j[1])})},Promise.resolve()).then(function(){
+      addCustomPrefixes();showErr('');renderAll();
+    }).catch(function(){showErr('上传失败：浏览器存储不可用或空间不足')});
+  };
+  box.querySelectorAll('[data-del]').forEach(function(btn){
+    btn.onclick=function(){
+      var g=groups[btn.dataset.del];
+      if(!confirm('删除「'+g.label+'」？用到它的角色和开局会失去这项素材。'))return;
+      CUS.remove(g.names).then(reloadKeep);
+    };
+  });
+}
+/* 删除素材后需要重载目录；有未保存修改时让浏览器提醒 */
+function reloadKeep(){location.reload()}
+function renderPrompt(){
+  var box=el('edPrompt');if(!box)return;
+  if(work.promptExtra==null)work.promptExtra='';
+  box.innerHTML=
+    '<div class="ed-err" style="display:block">⚠ 慎改：改坏可能导致 AI 不出选项 / 不切立绘 / 剧情失控。这里只能写<b>附加</b>指令，核心的工具调用和输出格式规则不开放删除，就是为了防改坏；写之前想清楚，改坏了点下面「清空」恢复默认即可。</div>'+
+    '<div class="ed-note">这里写的是<b>附加</b>到系统提示词末尾的自定义指令，优先级最高：和前面的人设、世界观、节奏要求冲突时，AI 以这里为准（但输出 JSON 格式和工具调用规则仍须遵守，不然画面渲染不出来）。'+
+    '适合写整体风格、禁忌、节奏、特殊玩法，比如「每回合台词不超过三句」「多写日常少写告白」「所有人说话都带方言」。留空就是默认提示词。'+
+    '想改人设、世界观请去对应页签，那些是喂给提示词的内容；这里改的是指挥 AI 的方式本身。</div>'+
+    field('自定义系统指令（附加到提示词末尾，最高优先）',textArea('promptExtra',work.promptExtra,12),'上限 20000 字；保存并刷新后生效，随设定包一起导出导入')+
+    '<div class="ed-row"><span id="edPromptCount"></span><button class="dbtn warn" id="edPromptReset">↩ 清空（恢复默认提示词）</button></div>';
+  var ta=box.querySelector('[data-f="promptExtra"]'),cnt=el('edPromptCount');
+  function sync(){cnt.textContent='当前 '+ta.value.length+' / 20000 字'+(ta.value.trim()?'':'（空 = 默认提示词）')}
+  sync();
+  ta.addEventListener('input',function(){work.promptExtra=ta.value.slice(0,20000);sync();setDirty(true)});
+  el('edPromptReset').onclick=function(){
+    if(!ta.value||!confirm('清空自定义系统指令，恢复默认提示词？点保存并刷新后生效。'))return;
+    ta.value='';work.promptExtra='';sync();setDirty(true);
+  };
+}
 function renderIO(){
   var box=el('edIO');if(!box)return;
   box.innerHTML=
-    '<div class="ed-note">整份编辑数据（角色+世界+开局+结局）可以导出成一个 JSON 文件，就是你的 galgame 设定包，发给别人导入就能玩你的版本。导入会覆盖当前编辑数据并刷新生效。</div>'+
+    '<div class="ed-note">整份编辑数据（角色+世界+开局+结局+系统提示词附加指令）可以导出成一个 JSON 文件，就是你的 galgame 设定包，发给别人导入就能玩你的版本。导入会覆盖当前编辑数据并刷新生效。</div>'+
     '<div class="ed-row"><button class="dbtn" id="edExport">⬇ 导出设定包 JSON</button>'+
     '<label class="dbtn ed-file">⬆ 导入设定包<input type="file" id="edImport" accept=".json,application/json" hidden></label></div>'+
     '<div class="ed-note">恢复默认会清掉本机保存的编辑数据，回到原版《栖云物语》设定（存档本身不受影响，但旧存档里的角色名会变回默认）。</div>'+
-    '<button class="dbtn warn" id="edReset">↩ 一键恢复默认设定</button>';
+    '<div class="ed-row"><button class="dbtn warn" id="edReset">↩ 一键恢复默认设定</button>'+
+    '<button class="dbtn" id="edRestore">🕘 找回上一次的设定</button></div>'+
+    '<div class="ed-note"><b>发布前检查</b><br>'+(healthCheck().map(esc).join('<br>')||'没有发现问题')+'</div>';
+  el('edRestore').onclick=function(){
+    var b=null;try{b=localStorage.getItem(BAK_KEY)}catch(e){}
+    if(!b){showErr('还没有可找回的备份');return}
+    if(!confirm('用上一次的设定替换当前设定？页面会刷新。'))return;
+    try{backup();localStorage.setItem(LS_KEY,b)}catch(e){showErr('找回失败：写不进本地存储');return}
+    reload();
+  };
   el('edExport').onclick=function(){
     var norm=normalizeData(work);
     if(norm.error){showErr('导出前先修好：'+norm.error);return}
-    var blob=new Blob([JSON.stringify(norm.data,null,2)],{type:'application/json'});
+    CUS.exportPack().then(function(custom){
+    var blob=new Blob([JSON.stringify(Object.assign({custom:custom},norm.data))],{type:'application/json'});
     var a=document.createElement('a');
     a.href=URL.createObjectURL(blob);a.download='栖云物语-设定包.json';
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(function(){URL.revokeObjectURL(a.href)},15000);
+    }).catch(function(){showErr('导出失败：读不出自定义素材')});
   };
   el('edImport').onchange=function(ev){
     var f=ev.target.files&&ev.target.files[0];if(!f)return;
+    ev.target.value='';
+    if(f.size>157286400){showErr('导入失败：设定包超过 150MB');return}
     var r=new FileReader();
     r.onload=function(){
-      try{
-        var norm=normalizeData(JSON.parse(String(r.result||'')));
+      var raw;
+      try{raw=JSON.parse(String(r.result||''))}catch(e){showErr('导入失败：文件不是合法的 JSON');return}
+      if(!confirm('导入设定包并覆盖当前设定？同名素材和标题也会被替换。'))return;
+      CUS.importPack(raw.custom).then(function(){
+        addCustomPrefixes();
+        var norm=normalizeData(raw);
         if(norm.error){showErr('导入失败：'+norm.error);return}
+        backup();
         localStorage.setItem(LS_KEY,JSON.stringify(norm.data));
-        location.reload();
-      }catch(e){showErr('导入失败：文件不是合法的 JSON')}
+        try{localStorage.setItem(PROMPT_KEY,norm.data.promptExtra||'')}catch(e){}
+        reload();
+      }).catch(function(){showErr('导入失败：素材写不进浏览器存储')});
     };
     r.readAsText(f);
   };
   el('edReset').onclick=function(){
     if(!confirm('恢复默认设定？本机保存的编辑数据会被清掉，页面刷新后回到原版。'))return;
-    try{localStorage.removeItem(LS_KEY)}catch(e){}
-    location.reload();
+    backup();
+    try{localStorage.removeItem(LS_KEY);localStorage.removeItem(PROMPT_KEY)}catch(e){}
+    reload();
   };
 }
 function showErr(msg){
@@ -517,14 +714,15 @@ function showErr(msg){
   if(msg)e.scrollIntoView({block:'center'});
 }
 function renderAll(){
-  renderCharList();renderCharForm();renderWorld();renderOpenings();renderEndings();renderIO();
+  renderCharList();renderCharForm();renderWorld();renderOpenings();renderEndings();renderAssets();renderPrompt();renderIO();
   document.querySelectorAll('.ed-tab').forEach(function(b){
     b.classList.toggle('on',b.dataset.tab===tab);
   });
-  ['chars','world','openings','endings','io'].forEach(function(t){
+  ['chars','world','openings','endings','assets','prompt','io'].forEach(function(t){
     var s=el('edSec-'+t);if(s)s.style.display=(t===tab)?'':'none';
   });
-  setDirty(dirty);
+  var s=el('edStatus');if(s)s.textContent=dirty?'有未保存的修改':(ED.active?'当前已应用编辑器设定（刷新后仍生效）':'当前使用默认设定');
+  syncHistBtns();
 }
 function buildUI(){
   var root=el('edRoot');if(!root||root.dataset.built)return;
@@ -535,30 +733,39 @@ function buildUI(){
     '设定只存在这台设备的浏览器里（localStorage），换设备前记得在「导入导出」里导出设定包。</div>'+
     '<div id="edErr" class="ed-err" style="display:none"></div>'+
     '<div class="ed-tabs">'+
-    [['chars','👥 角色'],['world','🌍 世界设定'],['openings','🎲 随机开局'],['endings','🏁 结局'],['io','📦 导入导出']]
+    [['chars','👥 角色'],['world','🌍 世界设定'],['openings','🎲 随机开局'],['endings','🏁 结局'],['assets','🎨 素材与标题'],['prompt','🧠 系统提示词'],['io','📦 导入导出']]
       .map(function(t){return '<button class="ed-tab" data-tab="'+t[0]+'">'+t[1]+'</button>'}).join('')+
     '</div>'+
     '<section id="edSec-chars"><div id="edCharList" class="ed-charlist"></div><div id="edCharForm"></div></section>'+
     '<section id="edSec-world"><div id="edWorld"></div></section>'+
     '<section id="edSec-openings"><div id="edOpenings"></div></section>'+
     '<section id="edSec-endings"><div id="edEndings"></div></section>'+
+    '<section id="edSec-assets"><div id="edAssets"></div></section>'+
+    '<section id="edSec-prompt"><div id="edPrompt"></div></section>'+
     '<section id="edSec-io"><div id="edIO"></div></section>'+
-    '<div class="ed-savebar"><span id="edStatus"></span><button class="dbtn ed-save" id="edSave">💾 保存并刷新生效</button></div>';
+    '<div class="ed-savebar"><span id="edStatus"></span><button class="dbtn" id="edUndo">↶ 撤销</button><button class="dbtn" id="edRedo">↷ 重做</button><button class="dbtn" id="edDiscard">放弃修改</button><button class="dbtn ed-save" id="edSave">💾 保存并刷新生效</button></div>';
   root.querySelectorAll('.ed-tab').forEach(function(b){
     b.onclick=function(){tab=b.dataset.tab;renderAll()};
   });
-  el('edSave').onclick=function(){
-    var norm=normalizeData(work);
-    if(norm.error){showErr('保存失败：'+norm.error);return}
-    showErr('');
-    try{localStorage.setItem(LS_KEY,JSON.stringify(norm.data))}
-    catch(e){showErr('保存失败：浏览器不让写本地存储（无痕模式？）');return}
-    location.reload();
+  el('edSave').onclick=save;
+  el('edUndo').onclick=function(){travel(-1)};
+  el('edRedo').onclick=function(){travel(1)};
+  el('edDiscard').onclick=function(){
+    if(!dirty||!confirm('放弃所有未保存的修改？'))return;
+    work=null;showErr('');ED.open();
   };
+  document.addEventListener('keydown',function(e){
+    var scr=el('editor');
+    if(!work||!scr||!scr.classList.contains('on')||!(e.ctrlKey||e.metaKey))return;
+    var k=e.key.toLowerCase(),typing=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+    if(k==='s'){e.preventDefault();save()}
+    else if(!typing&&(k==='z'||k==='y')){e.preventDefault();travel(k==='y'||e.shiftKey?1:-1)}
+  });
+  window.addEventListener('beforeunload',function(e){if(dirty){e.preventDefault();e.returnValue=''}});
 }
 ED.open=function(){
   buildUI();
-  if(!work){work=ED.data?clone(ED.data):defaultData();selIdx=0;dirty=false}
+  if(!work){work=ED.data?clone(ED.data):defaultData();selIdx=0;dirty=false;clearTimeout(htimer);htimer=null;hist=[JSON.stringify(work)];hpos=0}
   renderAll();
   var B=window.QYW_AI;
   if(B&&B.openScr)B.openScr('editor');

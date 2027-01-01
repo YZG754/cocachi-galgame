@@ -850,3 +850,7 @@ body{background:#0c0a1a;color:var(--paper);font-family:var(--f-ui);overflow:hidd
 #stage.mob .ed-checks input{width:38px;height:38px}
 #stage.mob .ed-save{font-size:29px;padding:20px 36px}
 #stage.mob .ed-savebar span{font-size:23px}
+
+.ed-savebar{flex-wrap:wrap}
+.ed-savebar span{margin-right:auto}
+.ed-savebar .dbtn:disabled{opacity:.4}
