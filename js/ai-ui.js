@@ -196,11 +196,11 @@ if(!Array.isArray(s.genderLog))s.genderLog=[]; /* 旧存档没有变性记录时
 if(!Array.isArray(s.lastToolCalls))s.lastToolCalls=[]; /* 旧存档没有上回合操作记录时补上 */
 if(!Array.isArray(s.midChoices))s.midChoices=[]; /* 旧存档没有中途选择记录时补上 */
 if(!s.aff)s.aff={}; /* 旧存档没有新同学的好感度时默认 0，不报错 */
-['llc','swq','lxy','xqy','sqs','wsy'].forEach(function(id){if(typeof s.aff[id]!=='number')s.aff[id]=0});
+(typeof AI_ROMANCE!=='undefined'?AI_ROMANCE:['llc','swq','lxy','xqy','sqs','wsy']).forEach(function(id){if(typeof s.aff[id]!=='number')s.aff[id]=0});
 if(!s.rel)s.rel={}; /* 旧存档没有关系阶段时默认全是“同学” */
 if(!s.affCap)s.affCap={}; /* 旧存档没有好感上限时默认 72 */
 if(!s.affCapCount)s.affCapCount={}; /* 旧存档没有上限调整次数时默认 0 次 */
-['llc','swq','lxy','xqy','sqs','wsy'].forEach(function(id){var _cp=(typeof s.affCap[id]==='number')?s.affCap[id]:72;if(s.aff[id]>_cp)s.aff[id]=_cp}); /* 上限调低后存档里的好感不能超过新上限 */
+(typeof AI_ROMANCE!=='undefined'?AI_ROMANCE:['llc','swq','lxy','xqy','sqs','wsy']).forEach(function(id){var _cp=(typeof s.affCap[id]==='number')?s.affCap[id]:72;if(s.aff[id]>_cp)s.aff[id]=_cp}); /* 上限调低后存档里的好感不能超过新上限 */
 if(!Array.isArray(s.chapters))s.chapters=[]; /* 旧存档没有章节列表时补上 */
 if(!Array.isArray(s.phoneMsgs))s.phoneMsgs=[]; /* 旧存档没有手机消息时补上 */
 if(!Array.isArray(s.promises))s.promises=[]; /* 旧存档没有约定时补上 */
@@ -364,7 +364,7 @@ if(aiAuto)aiWaitTmr=setTimeout(aiAdvance,aiAutoDelay(aiFull.length)); /* 自动�
    只有最后一条 done=true 时整回合才算讲完（解析器已保证），点完它才出选项。 */
 function aiLineName(sp){
 if(!sp)return '';
-if(sp==='C'||sp==='llc')return '陆临川';
+if(sp==='C'||sp==='llc')return CHARACTERS.llc?CHARACTERS.llc.name:'陆临川';
 if(sp==='P'||sp==='player')return (AIS&&AIS.pn)?AIS.pn:'你';
 if(CHARACTERS[sp])return CHARACTERS[sp].name;
 /* 性转版代号（swqx/xqyx 等）没有独立条目，按原角色显示名字 */
@@ -752,7 +752,7 @@ if(turn.endingPlan&&AI_ENDINGS[turn.endingPlan]&&turn.endingPlan!==AIS.endingPla
 var entry={turn:AIS.turn,speaker:turn.speaker||'',dialogue:turn.dialogue||'',narration:turn.narration||'',lines:turn.lines||[],turnObj:turn,playerAction:playerAction,scene:AIS.scene};
 AIS.history.push(entry);
 if(AIS.history.length>40)AIS.history.shift();
-var line='第'+AIS.turn+'回合（'+AIS.scene+'）：'+(turn.lines||[]).map(function(l){return l.kind==='narrate'?'（旁白）'+l.text:((l.speaker==='llc'||l.speaker==='C')?'陆临川':l.speaker==='player'||l.speaker==='P'?'玩家':((typeof AI_ENGINE!=='undefined'&&AI_ENGINE.nameOf)?AI_ENGINE.nameOf(l.speaker):(CHARACTERS[l.speaker]?CHARACTERS[l.speaker].name:l.speaker)))+'：'+l.text}).join(' / ');
+var line='第'+AIS.turn+'回合（'+AIS.scene+'）：'+(turn.lines||[]).map(function(l){return l.kind==='narrate'?'（旁白）'+l.text:((l.speaker==='llc'||l.speaker==='C')?(CHARACTERS.llc?CHARACTERS.llc.name:'陆临川'):l.speaker==='player'||l.speaker==='P'?'玩家':((typeof AI_ENGINE!=='undefined'&&AI_ENGINE.nameOf)?AI_ENGINE.nameOf(l.speaker):(CHARACTERS[l.speaker]?CHARACTERS[l.speaker].name:l.speaker)))+'：'+l.text}).join(' / ');
 AIS.summary=((AIS.summary?AIS.summary+' ':'')+line).slice(-900);
 /* 长期记忆：AI 自己写的 memo 优先，没写就用台词自动凑一句；全部保留（最多 80 条），喂给 AI 时再按预算压缩 */
 if(!Array.isArray(AIS.memos))AIS.memos=[];
@@ -1026,11 +1026,29 @@ var pushVer=function(key,prefix,label,verLabel){
 var files=(AI_SPRITES[id]&&AI_SPRITES[id].files||[]).filter(function(f){return f.indexOf('spr_'+prefix+'_')===0});
 if(files.length)vers.push({key:key,prefix:prefix,label:label,verLabel:verLabel,files:files});
 };
-if(id==='llc'){pushVer('orig','llcb','陆临川','原版');pushVer('swapped','llcg','陆临川（性转）','性转版')}
+var _ed=(typeof QYW_EDITOR!=='undefined'&&QYW_EDITOR.active)?QYW_EDITOR:null;
+if(_ed&&_ed.prefixOf(id)&&_ed.prefixOf(id)!==(id==='llc'?'llcb':id)){
+/* 编辑器借了别人的立绘前缀：按实际前缀分组 */
+pushVer('orig',_ed.prefixOf(id),nm,'原版');
+if(_ed.swappedPrefixOf(id)&&_ed.swappedPrefixOf(id)!==_ed.prefixOf(id))pushVer('swapped',_ed.swappedPrefixOf(id),nm+'（性转）','性转版');
+}
+else if(id==='llc'){pushVer('orig','llcb',nm,'原版');pushVer('swapped','llcg',nm+'（性转）','性转版')}
 else if(id==='player'){pushVer('orig','player','主角（男）','男版');pushVer('swapped','playerx','主角（女）','女版')}
 else if(id==='wsy'){pushVer('orig','wsy',nm,'原版');pushVer('swapped','wsyg',nm+'（性转）','性转版')} /* 温书言性转版前缀是 wsyg，不是 id+x */
 else{pushVer('orig',id,nm,'原版');pushVer('swapped',id+'x',nm+'（性转）','性转版')}
 if(vers.length)chars.push({id:id,name:nm,factions:fac,versions:vers});
+});
+/* 编辑器新增角色（不在固定顺序里）也进鉴赏阁 */
+Object.keys(CHARACTERS).forEach(function(id){
+if(order.indexOf(id)>=0)return;
+var nm2=CHARACTERS[id].name,fac2=CHARACTERS[id].factions||[],vers2=[];
+var _ed2=(typeof QYW_EDITOR!=='undefined'&&QYW_EDITOR.active)?QYW_EDITOR:null;
+var pushVer2=function(key,prefix,label,verLabel){
+var files=(AI_SPRITES[id]&&AI_SPRITES[id].files||[]).filter(function(f){return f.indexOf('spr_'+prefix+'_')===0});
+if(files.length)vers2.push({key:key,prefix:prefix,label:label,verLabel:verLabel,files:files});
+};
+if(_ed2&&_ed2.prefixOf(id)){pushVer2('orig',_ed2.prefixOf(id),nm2,'原版');if(_ed2.swappedPrefixOf(id)&&_ed2.swappedPrefixOf(id)!==_ed2.prefixOf(id))pushVer2('swapped',_ed2.swappedPrefixOf(id),nm2+'（性转）','性转版')}
+if(vers2.length)chars.push({id:id,name:nm2,factions:fac2,versions:vers2});
 });
 return chars;
 }
@@ -1362,7 +1380,7 @@ case 'switchScene':return '切换场景：'+(r.background||'');
 case 'switchMusic':return '切换音乐：'+(r.bgm||'');
 case 'setWeather':return r.unchanged?'':('天气：'+aiWxName(r.weather)+' · '+aiWxName(r.time));
 case 'switchSprite':{
-if(r.id==='llc'&&r.genderChanged)return '🧪 陆临川喝下药水，变成'+(r.swapped?'女生':'男生');
+if(r.id==='llc'&&r.genderChanged)return '🧪 '+(CHARACTERS.llc?CHARACTERS.llc.name:'陆临川')+'喝下药水，变成'+(r.swapped?'女生':'男生');
 if(r.id==='player'&&r.genderChanged)return '🧪 主角喝下药水，变成'+(r.swapped?'女生':'男生');
 return '立绘：'+aiLineName(r.id)+'（'+(r.expression||'nrm')+(r.outfit?'·'+r.outfit:'')+(r.swapped?'·性转':'')+'）'}
 case 'hideSprite':return '撤下立绘：'+aiLineName(r.id);
@@ -1786,7 +1804,7 @@ Object.keys(aff).forEach(function(id){if(id==='llc')return;seen[id]=1;B.setAffOt
 aiAffSyncedIds.forEach(function(id){if(!seen[id])B.setAffOther(id,0)});
 aiAffSyncedIds=Object.keys(seen);
 /* 好感上限也同步给引擎（setAff/setAffOther 按各人上限截断；好感页按各人上限画条） */
-if(B.setAffCap){['llc','swq','lxy','xqy','sqs','wsy'].forEach(function(id){B.setAffCap(id,aiAffCap(id))})}
+if(B.setAffCap){(typeof AI_ROMANCE!=='undefined'?AI_ROMANCE:['llc','swq','lxy','xqy','sqs','wsy']).forEach(function(id){B.setAffCap(id,aiAffCap(id))})}
 }
 /* 读档/回溯恢复前清台：存档里若残留已锁定消失角色的立绘槽位（旧存档/锁前记录），直接撤下别再画出来 */
 function aiCleanGoneSlots(){
@@ -2081,7 +2099,7 @@ btn.textContent='🧪 药水'; /* 按钮是打开药水面板（里面点谁变�
 function aiRenderPotion(){
 var list=aiEl('aiPotionList');if(!list||!AIS)return;
 list.innerHTML='';
-var rows=[{id:'player',name:'主角',sub:'你'},{id:'llc',name:'陆临川',sub:'同桌'}];
+var rows=[];if((AI_SWAPPABLE||[]).indexOf('player')>=0)rows.push({id:'player',name:'主角',sub:'你'});if(CHARACTERS.llc&&(AI_SWAPPABLE||[]).indexOf('llc')>=0)rows.push({id:'llc',name:CHARACTERS.llc.name,sub:CHARACTERS.llc.role||'同桌'});
 (AI_SWAPPABLE||[]).forEach(function(id){if(id==='llc'||id==='player')return;if(AIS.roleplay&&id===AIS.roleplay)return; /* 扮演模式：本人就是主角那行，不再单列 */rows.push({id:id,name:CHARACTERS[id]?CHARACTERS[id].name:id,sub:CHARACTERS[id]?CHARACTERS[id].role:''})});
 rows.forEach(function(rw){
 /* 角色锁：两版都锁（消失）的角色不显示；只锁了一版的显示但点不了 */
@@ -2979,11 +2997,12 @@ window.QYW_AI.getRel=function(id){return aiRel(id)};
 /* 左上角钉人：AIS.hudPin 存的是手动钉的人（null = 没手动钉过）；没手动钉过时显示好感最高的人（并列时陆临川排最后，不默认他）。读档/回溯不丢，新开一局默认好感最高。 */
 function aiTopAffId(state){
 var aff=(state&&state.aff)||{};
-var order=['swq','lxy','xqy','sqs','wsy','llc'];
+var _rom=(typeof AI_ROMANCE!=='undefined')?AI_ROMANCE:['llc','swq','lxy','xqy','sqs','wsy'];
+var order=['swq','lxy','xqy','sqs','wsy','llc'].filter(function(id){return _rom.indexOf(id)>=0}).concat(_rom.filter(function(id){return ['swq','lxy','xqy','sqs','wsy','llc'].indexOf(id)<0}));
 var best=null,bestV=-999;
 order.forEach(function(id){if(state&&state.roleplay&&id===state.roleplay)return; /* 扮演模式：自己不参与"好感最高"评选 */if(typeof aiIsGone==='function'&&aiIsGone(state,id))return; /* 角色锁：消失的人不参与评选，HUD 别把他钉出来 */var v=(typeof aff[id]==='number')?aff[id]:0;if(v>bestV){bestV=v;best=id}});
 if(best)return best;
-return 'llc';
+return _rom[0]||'llc';
 }
 window.QYW_AI.getHudPin=function(){if(AIS&&AIS.hudPin&&!(typeof aiIsGone==='function'&&aiIsGone(AIS,AIS.hudPin)))return AIS.hudPin;return aiTopAffId(AIS)};
 window.QYW_AI.goneIds=function(){return (typeof aiGoneIds==='function')?aiGoneIds(AIS):[]}; /* 好感页（engine.js）据此藏掉消失角色的页签 */
@@ -3136,6 +3155,7 @@ var nm=(typeof CHARACTERS!=='undefined'&&CHARACTERS[id])?CHARACTERS[id].name:id;
 if(id==='player')nm='主角（玩家）';
 out.push([id,nm+'（'+id+'）']);
 }
+Object.keys(CHARACTERS).forEach(function(id){if(order.indexOf(id)<0)out.push([id,CHARACTERS[id].name+'（'+id+'）'])});
 return out;
 }
 function aiDevOptList(t){

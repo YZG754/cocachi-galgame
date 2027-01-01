@@ -268,6 +268,7 @@ function callTool(name,args,ctx){
           if(V0)V0.cd=(_outfit==='jul'||_outfit==='mad')?_outfit:'';
         }else{
           if(!CHARACTERS[id]||!CHARACTERS[id].sprite)return fail('没有这个角色的立绘：'+id);
+          if(typeof QYW_EDITOR!=='undefined'&&QYW_EDITOR.active&&!QYW_EDITOR.hasSprite(id))return ok({id:id,expression:ex,note:CHARACTERS[id].name+'没有立绘，只用台词和旁白表现，不要再对他/她调 switchSprite'}); /* 编辑器无立绘角色：不报错、不占槽位 */
           var swp=args.swapped;
           if(swp!==undefined&&swp!==null){
             swp=(swp===true||swp==='true');
@@ -329,7 +330,8 @@ function callTool(name,args,ctx){
             /* 性转版实际有的表情从素材目录的 spr_<id>x_sch_* 文件名现场归纳（四位都是 8 个） */
             allowed=[];
             if(typeof AI_SPRITES!=='undefined'&&AI_SPRITES[id]&&AI_SPRITES[id].files){
-              AI_SPRITES[id].files.forEach(function(f){if(f.indexOf('spr_'+(id==='wsy'?'wsyg':id+'x')+'_')===0)allowed.push(f.split('_').pop())});
+              var _swP=(typeof QYW_EDITOR!=='undefined'&&QYW_EDITOR.active)?QYW_EDITOR.swappedPrefixOf(id):(id==='wsy'?'wsyg':id+'x');
+              AI_SPRITES[id].files.forEach(function(f){if(f.indexOf('spr_'+_swP+'_')===0)allowed.push(f.split('_').pop())});
             }
             if(!allowed.length)allowed=['nrm'];
           }else{

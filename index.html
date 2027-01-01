@@ -67,11 +67,13 @@
       <button class="btn" id="bAnnounce">📢 更新公告</button>
       <button class="btn" id="bAch">成就</button>
       <button class="btn" id="bSet">设置</button>
+      <button class="btn" id="bEditor">🛠 编辑器</button>
     </div>
     <div class="ft" id="tft"></div>
     <div id="ldbar" aria-hidden="true"><i></i></div>
   </div>
 
+  <div class="scr" id="editor"><div class="panel"><button class="mb x" data-close="editor">关闭 ✕</button><h2>🛠 galgame 编辑器</h2><div id="edRoot"></div></div></div>
   <div class="scr" id="setup"><div class="panel">
     <h2>你的名字</h2>
     <div class="row"><label for="pn">名字</label><input id="pn" maxlength="6" autocomplete="off" enterkeyhint="done" placeholder="最多6个字"></div>
@@ -351,6 +353,7 @@
 <script src="js/ai-config.js"></script>
 <script src="js/ai-tools.js"></script>
 <script src="js/ai-engine.js"></script>
+<script src="js/editor.js"></script>
 <script src="js/ai-ui.js"></script>
 </body>
 </html>

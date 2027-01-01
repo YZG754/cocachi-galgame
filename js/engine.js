@@ -6,7 +6,7 @@ var TRK_ZH={Upbeat1:'明快日常一',Upbeat2:'明快日常二',Upbeat3:'活力'
 /* 素材版本号 QYW_BUILD：由 tools/gen-precache.js 按 precache 版本自动盖戳（脚本算哈希时把这一行按空值归一化，不会自引用）。
    本地素材 URL 统一经 assetV 带上 ?v=<版本>：同名文件换了内容、版本一变就是新地址，浏览器 HTTP 缓存里的旧图自然作废；
    版本为空（没盖戳）时不加参数，和旧行为一致。外链 / data / blob 不动。 */
-var QYW_BUILD='37ab6b8b27';
+var QYW_BUILD='b081d6fc0f';
 function assetV(u){if(!u||typeof u!=='string')return u;if(/^(https?:)?\/\//.test(u)||u.indexOf('data:')===0||u.indexOf('blob:')===0)return u;if(!QYW_BUILD)return u;return u+(u.indexOf('?')<0?'?v=':'&v=')+QYW_BUILD}
 window.assetV=assetV;
 function img(n){if(ASSETS&&ASSETS[n])return assetV(ASSETS[n]);var d=n.indexOf('spr_')===0?'sprites':n.indexOf('cg_')===0?'cg':'bg';return assetV('assets/'+d+'/'+n+'.webp')}
@@ -210,18 +210,31 @@ var SLOT_IMG={l:['si0','si1'],r:['npi0','npi1']};
 var slotTog={l:0,r:0}, slotTok={l:0,r:0};
 /* 立绘 id 归一化成基础代号（性转代号去尾 x：swqx→swq；'C'→'llc'），
    判断“同一个人”时用它比，免得同一个人占两边。NPN 在下面声明，调用时已初始化。 */
-function slotBase(id){if(!id)return id;if(id==='C')return 'llc';if(id==='playerx')return 'player';if(NPN[id])return id;if(id.length>1&&id.charAt(id.length-1)==='x'&&NPN[id.slice(0,-1)])return id.slice(0,-1);return id}
+function slotBase(id){if(!id)return id;if(id==='C')return 'llc';if(id==='playerx')return 'player';var CH=window.CHARACTERS||{};if(CH[id]||NPN[id])return id;if(id.length>1&&id.charAt(id.length-1)==='x'&&(CH[id.slice(0,-1)]||NPN[id.slice(0,-1)]))return id.slice(0,-1);return id}
 function slotFile(slot){
   if(!slot)return null;
   if(slot.id==='player'&&typeof V!=='undefined'&&V&&V.roleplayChar){ /* 扮演模式：主角槽位显示所扮角色本人的立绘（原版，不带性转） */
     if(V.roleplayChar==='llc')return sprName((V.swp&&V.swp.player)?'g':'b',slot.o||'sch',slot.e||'nrm'); /* 扮演陆临川：版本跟着主角当前性别走（锁原版开局演女版、局内变性也跟着翻） */
     slot={id:V.roleplayChar,e:slot.e,o:slot.o,g:slot.g};
   }
+  var _ed=window.QYW_EDITOR;
+  if(_ed&&_ed.active){
+    if(!_ed.hasSprite(slot.id))return null; /* 编辑器里没给立绘的角色：只出文字，不画图也不请求坏图 */
+    var _defP=slot.id==='llc'?'llcb':slot.id;
+    if(_ed.prefixOf(slot.id)!==_defP||!NPN[slot.id]){
+      /* 借了别人的立绘前缀（或编辑器新增角色）：按前缀拼文件名，服装/表情缺了逐级回退 */
+      var _pf=(V.swp&&V.swp[slot.id])?_ed.swappedPrefixOf(slot.id):_ed.prefixOf(slot.id);
+      var _outs=[slot.o||'sch','sch','cas'],_exprs=[slot.e,'nrm','hap'],_cand=[];
+      _outs.forEach(function(o){_exprs.forEach(function(e){var n='spr_'+_pf+'_'+o+'_'+e;if(_cand.indexOf(n)<0&&!NBAD[n])_cand.push(n)})});
+      return _cand[0]||null;
+    }
+  }
   if(slot.id==='llc')return sprName(V.sex,slot.o||'sch',slot.e||'nrm');
   if(slot.id==='player'){var _psw=V.swp&&V.swp.player;var px=(_psw===true||(_psw===undefined&&V.pg==='f'))?'x':'';var o=slot.o||'cas';var _tr=[slot.e,'nrm'];for(var _i=0;_i<_tr.length;_i++){var _n='spr_player'+px+'_'+o+'_'+_tr[_i];if(!NBAD[_n])return _n}return 'spr_player'+px+'_'+o+'_nrm'}
   if(slot.id==='xqy'){var _zid=(V.swp&&V.swp.xqy)?'xqyx':'xqy';var _zo=slot.o==='cas'?'cas':'sch';var _ztr=[slot.e,'nrm','hap'];for(var _zi=0;_zi<_ztr.length;_zi++){var _zn='spr_'+_zid+'_'+_zo+'_'+_ztr[_zi];if(!NBAD[_zn])return _zn}return 'spr_'+_zid+'_'+_zo+'_nrm'} /* 许清晏男版女版都有两套衣服：sch 校服 / cas 便服，按槽位 o 选，缺表情回退 nrm */
   if(slot.id==='swq'){var _lid=(V.swp&&V.swp.swq)?'swqx':'swq';var _lo=(_lid==='swq'&&slot.o==='cas')?'cas':'sch';var _ltr=[slot.e,'nrm','hap'];for(var _li=0;_li<_ltr.length;_li++){var _ln='spr_'+_lid+'_'+_lo+'_'+_ltr[_li];if(!NBAD[_ln])return _ln}return 'spr_'+_lid+'_'+_lo+'_nrm'} /* 苏晚晴女版有校服 sch / 便服 cas 两套，按槽位 o 选；性转男版只有校服，缺表情回退 nrm */
   var tr=[slot.e,'nrm','hap'],_swId=(slot.id==='wsy'?'wsyg':slot.id+'x'),ids=(V.swp&&V.swp[slot.id])?[_swId,slot.id]:[slot.id],cand=[];
+  if(window.QYW_EDITOR&&QYW_EDITOR.active&&QYW_EDITOR.prefixOf(slot.id))ids=[(V.swp&&V.swp[slot.id])?QYW_EDITOR.swappedPrefixOf(slot.id):QYW_EDITOR.prefixOf(slot.id)];
   var _o='sch'; /* 同学默认校服 sch（有便服的苏晚晴/许清晏在上面单独处理） */
   ids.forEach(function(id){tr.forEach(function(e){var n='spr_'+id+'_'+_o+'_'+e;if(cand.indexOf(n)<0&&!NBAD[n])cand.push(n)})});
   return cand[0]||null;
@@ -302,9 +315,11 @@ function slotDim(w){
     if(!x)return '';
     if(x==='C')return 'llc';
     if(x==='P')return 'player';
-    if(NPN[x])return x; /* 已是同学代号 */
-    if(typeof x==='string'&&x.length>1&&x.charAt(x.length-1)==='x'&&NPN[x.slice(0,-1)])return x.slice(0,-1); /* 性转版去尾 x */
-    for(var k in NPN)if(NPN[k]===x)return k; /* 中文名反查 */
+    var CH=window.CHARACTERS||{};
+    if(CH[x]||NPN[x])return x; /* 已是同学代号（含编辑器新增角色） */
+    if(typeof x==='string'&&x.length>1&&x.charAt(x.length-1)==='x'&&(CH[x.slice(0,-1)]||NPN[x.slice(0,-1)]))return x.slice(0,-1); /* 性转版去尾 x */
+    for(var k in CH)if(CH[k].name===x)return k; /* 中文名反查（编辑器改名后按新名） */
+    for(var k2 in NPN)if(NPN[k2]===x)return k2;
     return String(x);
   };
   var sp=base(w);
@@ -350,7 +365,7 @@ window.QYW_AI={
   /* 陆临川好感设为 nv（下限 -16，上限各人上限），带提示/音效/HUD；其他角色好感只记 AIAFF，不进剧本 V */
   setAff:function(nv){
     var old=V.aff||0;V.aff=Math.max(-16,Math.min(aiAffCaps.llc||AFF_MAX,nv));
-    if(settings.afft==1){if(V.aff>old)toast('♥ 陆临川的好感度 +'+(V.aff-old));else if(V.aff<old)toast('♥ 陆临川的好感度 '+(V.aff-old))}
+    if(settings.afft==1){var _ln=(window.CHARACTERS&&CHARACTERS.llc)?CHARACTERS.llc.name:'陆临川';if(V.aff>old)toast('♥ '+_ln+'的好感度 +'+(V.aff-old));else if(V.aff<old)toast('♥ '+_ln+'的好感度 '+(V.aff-old))}
     if(V.aff>old)sfx('heart');else if(V.aff<old)sfx('down');
     updHud();
   },
@@ -396,19 +411,21 @@ function updHud(){
   /* 左上角只显示被钉的那个人（没手动钉过时默认好感最高的人）：名字 + 好感数值 + 档位。钉谁存在 AI 存档里（AIS.hudPin），
      没进 AI 模式时用本地默认值（null = 好感最高的人）。 */
   var pin=hudPinGet(), a=pin==='llc'?(V.aff||0):(window.QYW_AI&&QYW_AI.getAff?QYW_AI.getAff(pin):0);
-  $('hudName').textContent=pin==='llc'?'陆临川':(NPN[pin]||pin);
+  $('hudName').textContent=(window.CHARACTERS&&CHARACTERS[pin])?CHARACTERS[pin].name:(NPN[pin]||pin);
   $('hudn').textContent=a;$('hudl').textContent=pin==='llc'?lvOf(a)[1]:lvOfSub(a)[1];
 }
 /* 钉人：AI 存档里的 AIS.hudPin 为准（null = 没手动钉过，按好感最高的人显示）；没存档/没进 AI 模式时用本地值（null = 按好感最高的人显示）。 */
 var hudPinLocal=null;
 function affGone(id){return !!(window.QYW_AI&&window.QYW_AI.goneIds&&window.QYW_AI.goneIds().indexOf(id)>=0)} /* 角色锁：本局已锁定消失的人，好感页/HUD 都不摆出来 */
-function topAffId(){var order=['swq','lxy','xqy','sqs','wsy','llc'],best=null,bestV=-999;order.forEach(function(id){if(affGone(id))return;var v=id==='llc'?(V.aff||0):(AIAFF[id]||0);if(v>bestV){bestV=v;best=id}});if(best)return best;var _r=AFF_TABS.filter(function(t){return !affGone(t)});return _r[0]||'llc'}
+function topAffId(){var tabs=affTabs(),order=['swq','lxy','xqy','sqs','wsy','llc'].filter(function(id){return tabs.indexOf(id)>=0}).concat(tabs.filter(function(id){return ['swq','lxy','xqy','sqs','wsy','llc'].indexOf(id)<0})),best=null,bestV=-999;order.forEach(function(id){if(affGone(id))return;var v=id==='llc'?(V.aff||0):(AIAFF[id]||0);if(v>bestV){bestV=v;best=id}});if(best)return best;var _r=tabs.filter(function(t){return !affGone(t)});return _r[0]||tabs[0]||'llc'}
 function hudPinGet(){if(window.QYW_AI&&window.QYW_AI.getHudPin){var p=window.QYW_AI.getHudPin();if(p)return p}if(hudPinLocal)return hudPinLocal;return topAffId()}
 function hudPinSet(id){hudPinLocal=id||null;if(window.QYW_AI&&window.QYW_AI.setHudPin)window.QYW_AI.setHudPin(id||null);updHud()}
 /* 好感页面六页签：陆临川 + 五位可攻略同学（苏晓雾不是攻略对象，没有好感度）。
    副可攻略的好感档位与主角刻度相同（-16~72），描述里 {N} 换成角色名。
    每个页签旁边有个钉按钮：点一下把这个人钉到左上角（📌），再点取消回默认（陆临川）。 */
 var AFF_TABS=['llc','swq','lxy','xqy','sqs','wsy'],affTab=null; /* 好感页默认页签：null = 好感最高的人 */
+function affTabs(){return (window.QYW_EDITOR&&QYW_EDITOR.active)?QYW_EDITOR.romance():AFF_TABS} /* 编辑器改过攻略名单时页签跟着变 */
+function npcName(id){return (window.CHARACTERS&&CHARACTERS[id])?CHARACTERS[id].name:(NPN[id]||id)}
 var LV2=[[0,'刚认识','{N}只知道你是班里的新同学。'],[10,'熟悉起来','{N}见到你会主动打招呼了。'],[22,'好朋友','{N}遇到事会第一个想到你。'],[34,'亲近','你们之间已经不需要太多解释。'],[48,'心动','{N}看你的时候，耳尖会悄悄变红。'],[62,'非你不可','这一年里，你是{N}最重要的人。']];
 var LVN2=[[-99,'彻底决裂','{N}看到你就绕开走。'],[-12,'厌恶','{N}对你只剩下冷脸。'],[-7,'互相无视','你们说话的次数，一只手数得过来。'],[-3,'嫌弃','{N}看你的眼神里多了几分不耐烦。']];
 function lvOfSub(a){var r=LV2[0];if(a<0){r=LVN2[0];LVN2.forEach(function(l){if(a>=l[0])r=l});return r}LV2.forEach(function(l){if(a>=l[0])r=l});return r}
@@ -417,6 +434,7 @@ function affSpriteFor(id,a){
   var swp=V.swp&&V.swp[id];
   var _o='sch';
   var _pfx=id==='llc'?(V.sex==='g'?'llcg':'llcb'):(swp?(id==='wsy'?'wsyg':id+'x'):id); /* 陆临川按性别读 llcb/llcg；温书言性转版代号是 wsyg，不是 id+x */
+  if(window.QYW_EDITOR&&QYW_EDITOR.active){if(!QYW_EDITOR.hasSprite(id))return null;_pfx=(id==='llc'&&V.sex==='g')?QYW_EDITOR.swappedPrefixOf(id):(swp?QYW_EDITOR.swappedPrefixOf(id):QYW_EDITOR.prefixOf(id))}
   var base='spr_'+_pfx+'_'+_o+'_'+e;
   if(!NBAD[base])return base;
   var fb='spr_'+_pfx+'_'+_o+'_nrm';
@@ -428,11 +446,11 @@ function renderAffTabs(){
   var tabs=$('affTabs');if(!tabs)return;
   tabs.innerHTML='';
   var pin=hudPinGet();
-  AFF_TABS.forEach(function(tid){
+  affTabs().forEach(function(tid){
     if(typeof V!=='undefined'&&V&&V.roleplayChar&&tid===V.roleplayChar)return; /* 扮演模式：自己没有好感页签 */
     if(affGone(tid))return; /* 角色锁：消失的人没有好感页签 */
     var w=document.createElement('span');w.className='aff-tab';
-    var b=document.createElement('button');b.setAttribute('data-aff',tid);b.textContent=tid==='llc'?'陆临川':(NPN[tid]||tid);
+    var b=document.createElement('button');b.setAttribute('data-aff',tid);b.textContent=npcName(tid);
     if(tid===affTab)b.classList.add('on');
     b.onclick=stop(function(){affTab=tid;renderAff()});
     var p=document.createElement('button');p.className='pin';p.setAttribute('data-pin',tid);
@@ -443,11 +461,12 @@ function renderAffTabs(){
   });
 }
 function renderAff(){
-  if(!affTab)affTab=topAffId(); /* 好感页默认页签：好感最高的人 */
-  if(typeof V!=='undefined'&&V&&V.roleplayChar&&affTab===V.roleplayChar)affTab=AFF_TABS.filter(function(t){return t!==V.roleplayChar})[0]; /* 扮演模式：默认页签不能是自己 */
-  if(affGone(affTab))affTab=AFF_TABS.filter(function(t){return !affGone(t)&&!(V&&V.roleplayChar&&t===V.roleplayChar)})[0]||'llc'; /* 角色锁：默认页签不能是消失的人 */
-  var id=affTab, isMain=id==='llc';
-  var name=isMain?'陆临川':NPN[id];
+  var _tabs=affTabs();
+  if(!affTab||_tabs.indexOf(affTab)<0)affTab=topAffId(); /* 好感页默认页签：好感最高的人 */
+  if(typeof V!=='undefined'&&V&&V.roleplayChar&&affTab===V.roleplayChar)affTab=_tabs.filter(function(t){return t!==V.roleplayChar})[0]; /* 扮演模式：默认页签不能是自己 */
+  if(affGone(affTab))affTab=_tabs.filter(function(t){return !affGone(t)&&!(V&&V.roleplayChar&&t===V.roleplayChar)})[0]||_tabs[0]; /* 角色锁：默认页签不能是消失的人 */
+  var id=affTab, isMain=id==='llc'&&!!(window.CHARACTERS&&CHARACTERS.llc);
+  var name=id?npcName(id):'暂无可攻略角色';
   var a=isMain?(V.aff||0):(window.QYW_AI&&QYW_AI.getAff?QYW_AI.getAff(id):0);
   var cap=(window.QYW_AI&&window.QYW_AI.getAffCap)?window.QYW_AI.getAffCap(id):AFF_MAX; /* 各人好感上限（默认 72，setAffectionCap 可改） */
   var rel=(window.QYW_AI&&window.QYW_AI.getRel)?window.QYW_AI.getRel(id):'同学'; /* 关系阶段（setRelationship 升档） */
@@ -471,7 +490,7 @@ function renderAff(){
     if(!items.length){var d=document.createElement('span');d.className='chip';d.textContent='暂无道具';it.appendChild(d)}
     else items.forEach(function(x){var c=document.createElement('span');c.className='chip ok';c.textContent=x.name;if(x.desc)c.title=x.desc;it.appendChild(c)})}
   var e2=a<0?'ann':a>=48?'shy':a>=22?'hap':'nrm';
-  var _ai=$('affi'),_sp=isMain?sprName(V.sex||'b',(llcSlot()&&llcSlot().o)||'sch',e2,true):affSpriteFor(id,a);
+  var _ai=$('affi'),_sp=(isMain&&!(window.QYW_EDITOR&&QYW_EDITOR.active&&QYW_EDITOR.prefixOf('llc')!=='llcb'))?sprName(V.sex||'b',(llcSlot()&&llcSlot().o)||'sch',e2,true):(id?affSpriteFor(id,a):null);
   if(_ai){
     if(_sp){_ai.style.display='';_ai.onerror=function(){_ai.style.display='none'};_ai.src=img(_sp)}
     else{_ai.style.display='none';_ai.removeAttribute('src')} /* 立绘全缺时藏起立绘位（别挂坏图）；切回有图的角色时再显示 */
@@ -479,7 +498,7 @@ function renderAff(){
 }
 function openAff(id){
   if(!inGame)return;
-  if(id&&AFF_TABS.indexOf(id)>=0)affTab=id;
+  if(id&&affTabs().indexOf(id)>=0)affTab=id;
   renderAff();
   openScr('affp');
 }
@@ -494,7 +513,7 @@ function adv(){}
 
 /* ---------- 引擎 ---------- */
 /* ---------- 面板 ---------- */
-var PANELS=['set','setup','affp','achp','rw','aiPlotLog','aiGal','aiSprGal','aiSetup','aiItems','aiPotion','aiPhone'];
+var PANELS=['set','setup','affp','achp','rw','aiPlotLog','aiGal','aiSprGal','aiSetup','aiItems','aiPotion','aiPhone','editor'];
 function anyOpen(){return PANELS.some(function(i){return $(i).classList.contains('on')})||$('qm').classList.contains('on')||$('cfm').classList.contains('on')}
 var scrBack={};
 function openScr(id){
@@ -519,7 +538,7 @@ $('cfmN').onclick=function(e){e.stopPropagation();$('cfm').classList.remove('on'
 $('cfmZ').onclick=function(e){e.stopPropagation();$('cfm').classList.remove('on');var z=cfmZc;cfmCb=cfmNo=cfmZc=null;z&&z()};
 
 /* ---------- 标题 ---------- */
-function refreshTitleSprite(){[['tsp','spr_xqyx_sch_shy'],['tsp2','spr_llcg_sch_shy']].forEach(function(p){var s=img(p[1]),t=$(p[0]);if(t&&t.getAttribute('src')!==s)t.src=s})}
+function refreshTitleSprite(){var _ed=window.QYW_EDITOR,_pairs=[['tsp','spr_xqyx_sch_shy','xqy'],['tsp2','spr_llcg_sch_shy','llc']];_pairs.forEach(function(p){var t=$(p[0]);if(!t)return;var f=p[1];if(_ed&&_ed.active){if(!_ed.hasSprite(p[2])||!(window.CHARACTERS&&CHARACTERS[p[2]])){t.style.display='none';return}f='spr_'+_ed.swappedPrefixOf(p[2])+'_sch_shy'}t.style.display='';var s=img(f);if(t.getAttribute('src')!==s)t.src=s}) }
 (function(){
   setBg('07_school_gate_sakura',true);
   $('tbg').style.backgroundImage='url("'+img('07_school_gate_sakura')+'")';

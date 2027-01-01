@@ -236,7 +236,7 @@ function aiCGNorm(s){return String(s||'').replace(/\s+/g,' ').trim().toLowerCase
 var AI_ENGINE={
 /* ---- 小工具 ---- */
 nameOf:function(id){
-if(id==='llc'||id==='C')return '陆临川';
+if(id==='llc'||id==='C')return (typeof CHARACTERS!=='undefined'&&CHARACTERS.llc)?CHARACTERS.llc.name:'陆临川';
 if(id==='player'||id==='P')return '玩家';
 if(typeof CHARACTERS!=='undefined'&&CHARACTERS[id])return CHARACTERS[id].name;
 /* 性转版代号（swqx/lxyx/xqyx/wsyg、llcb/llcg 等）没有独立条目，说话人/记录里出现时按原角色算名字 */

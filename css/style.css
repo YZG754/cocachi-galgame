@@ -327,8 +327,8 @@ body{background:#0c0a1a;color:var(--paper);font-family:var(--f-ui);overflow:hidd
 #stage.mob .panel .x{right:28px;top:24px}
 #stage.mob .panel h2{font-size:48px}
 #stage.mob .btn{font-size:30px;padding:12px 0;width:360px}
-#stage.mob #title .tm{top:380px;display:grid;grid-template-columns:repeat(2,300px);gap:14px}
-#stage.mob #title .tm .btn{width:300px;padding:14px 0}
+#stage.mob #title .tm{top:336px;display:grid;grid-template-columns:repeat(2,300px);gap:12px}
+#stage.mob #title .tm .btn{width:300px;padding:10px 0}
 #stage.mob #title .ft{font-size:20px}
 #stage.mob .slot{height:190px}
 #stage.mob .slot b{font-size:24px}#stage.mob .slot span{font-size:21px}
@@ -806,3 +806,47 @@ body{background:#0c0a1a;color:var(--paper);font-family:var(--f-ui);overflow:hidd
 .ai-slot-empty{opacity:.55}
 .ai-slot-acts{display:flex;gap:6px}
 .ai-slot-main,.ai-slot-sub{white-space:nowrap}
+
+/* ---- 内置 galgame 编辑器 ---- */
+#editor .panel{background:#120e28;padding-bottom:140px}
+.ed-note{font-size:19px;line-height:1.65;color:var(--lav2);background:rgba(185,169,255,.1);border:1px solid rgba(185,169,255,.45);border-radius:14px;padding:14px 18px;margin:0 0 18px}
+.ed-note b{color:var(--sakura)}
+.ed-err{font-size:20px;line-height:1.5;color:#ffd0d0;background:rgba(255,110,110,.14);border:1px solid #ff8a8a;border-radius:14px;padding:14px 18px;margin:0 0 18px}
+.ed-tabs{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 22px}
+.ed-tab{font:600 22px var(--f-ui);padding:12px 26px;border-radius:999px;border:2px solid rgba(185,169,255,.7);background:rgba(255,255,255,.05);color:var(--paper);cursor:pointer}
+.ed-tab.on{background:linear-gradient(120deg,var(--lav),var(--sakura));color:var(--ink);border-color:transparent}
+.ed-charlist{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 22px}
+.ed-chip{font:600 22px var(--f-ui);padding:12px 24px;border-radius:14px;border:2px solid rgba(185,169,255,.7);background:rgba(28,22,56,.72);color:var(--paper);cursor:pointer}
+.ed-chip.on{background:var(--lav);color:var(--ink)}
+.ed-chip.ed-add{border-style:dashed;color:var(--sakura)}
+.ed-f{display:block;margin:0 0 18px}
+.ed-f>span{display:block;font:600 21px var(--f-ui);color:var(--lav2);margin:0 0 8px}
+.ed-f>small{display:block;font-size:17px;line-height:1.55;color:rgba(233,227,255,.66);margin-top:6px}
+.ed-in{width:100%;font:400 22px/1.5 var(--f-ui);color:var(--paper);background:rgba(12,10,26,.65);border:2px solid rgba(185,169,255,.55);border-radius:12px;padding:12px 16px;outline:none;user-select:text;-webkit-user-select:text}
+.ed-in:focus{border-color:var(--sakura)}
+.ed-in:disabled{opacity:.45}
+.ed-ta{resize:vertical;min-height:64px}
+.ed-grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}
+.ed-checks{display:flex;flex-wrap:wrap;gap:16px 40px;margin:6px 0 24px}
+.ed-checks label{font-size:22px;color:var(--paper);display:flex;align-items:center;gap:12px;cursor:pointer;padding:8px 0}
+.ed-checks input{width:30px;height:30px;accent-color:var(--sakura)}
+.ed-prev{height:190px;width:auto;border-radius:12px;background:rgba(255,255,255,.06)}
+.ed-noprev{font-size:20px;color:rgba(233,227,255,.6);border:2px dashed rgba(185,169,255,.4);border-radius:12px;padding:28px;text-align:center}
+.ed-card{border:1px solid rgba(185,169,255,.4);border-radius:16px;padding:20px 22px 4px;margin:0 0 20px;background:rgba(255,255,255,.03)}
+.ed-card-h{display:flex;justify-content:space-between;align-items:center;margin:0 0 14px}
+.ed-card-h b{font-size:23px;color:#fff}
+.ed-row{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 22px}
+.ed-file{display:inline-flex;align-items:center;cursor:pointer}
+.ed-savebar{position:sticky;bottom:0;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:20px;background:#171233;box-shadow:0 -12px 30px rgba(0,0,0,.45);border-top:2px solid rgba(185,169,255,.5);padding:18px 4px;margin-top:26px}
+.ed-savebar span{font-size:19px;color:var(--lav2)}
+.ed-save{font-size:24px;padding:16px 34px;background:linear-gradient(120deg,var(--lav),var(--sakura));color:var(--ink);border-color:transparent}
+#stage.mob .ed-note,#stage.mob .ed-err{font-size:23px}
+#stage.mob .ed-tab,#stage.mob .ed-chip{font-size:27px;padding:16px 30px}
+#stage.mob .ed-f>span{font-size:26px}
+#stage.mob .ed-f>small{font-size:21px}
+#stage.mob .ed-in{font-size:27px;padding:16px 18px}
+#stage.mob .ed-grid2{grid-template-columns:1fr}
+#stage.mob .ed-checks label{font-size:27px}
+#stage.mob .ed-checks input{width:38px;height:38px}
+#stage.mob .ed-save{font-size:29px;padding:20px 36px}
+#stage.mob .ed-savebar span{font-size:23px}
