@@ -1,0 +1,26 @@
+{
+  "name": "栖云物语",
+  "short_name": "栖云物语",
+  "description": "临溪高级中学·二年四班，AI 实时编剧的校园恋爱 galgame",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0c0a1a",
+  "theme_color": "#0c0a1a",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
