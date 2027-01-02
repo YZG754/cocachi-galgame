@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>galgame 编辑器</title><style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#15141c;color:#ece9f5;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+body{display:flex;flex-direction:column}
+header{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#1f1d29;border-bottom:1px solid #322f42}
+header b{margin-right:auto}
+button,select,input,a.b{font:inherit;color:inherit;background:#2a2838;border:1px solid #423e58;border-radius:6px;padding:5px 10px;text-decoration:none}
+button.on{background:#7c6cf0;border-color:#7c6cf0}
+main{flex:1;display:flex;min-height:0}
+#edit{width:48%;border:0;border-right:1px solid #322f42;height:100%}
+#right{flex:1;display:flex;flex-direction:column;min-width:0;padding:12px;gap:10px}
+#view{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;container-type:size}
+#stage,#game{width:min(100cqw,177.78cqh);aspect-ratio:16/9;background:#000;border:0;border-radius:8px;overflow:hidden;position:relative}
+#bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#spr{position:absolute;left:50%;bottom:0;height:94%;transform:translateX(-50%);object-fit:contain}
+#box{position:absolute;left:4%;right:4%;bottom:4%;min-height:26%;padding:2.5% 3%;border-radius:14px;background:#2b2354e6;border:1px solid #b9a9ff66;container-type:inline-size}
+#nm{color:#ff9fbd;font-weight:700;font-size:max(13px,2.4cqw)}#tx{font-size:max(12px,2.1cqw)}
+.tools{display:flex;gap:8px;flex-wrap:wrap}.tools input{flex:1;min-width:140px}
+[hidden]{display:none!important}
+@media(max-width:760px){main{flex-direction:column}#edit{width:100%;height:55%;border-right:0}}
+</style></head><body>
+<header><b>🛠 galgame 编辑器</b><button id="mPrev" class="on">实时预览</button><button id="mPlay">实机试玩</button><button id="reload" hidden>重新载入游戏</button><a class="b" href="index.html">返回游戏</a></header>
+<main>
+<iframe id="edit" src="index.html?studio=1" title="编辑区"></iframe>
+<section id="right">
+<div id="view"><div id="stage"><img id="bg" alt=""><img id="spr" alt=""><div id="box"><div id="nm"></div><div id="tx"></div></div></div><iframe id="game" title="试玩" hidden></iframe></div>
+<div class="tools" id="tools"><select id="sBg" aria-label="背景"></select><select id="sFit" aria-label="服装"></select><select id="sEx" aria-label="表情"></select><input id="line" placeholder="试一句台词"></div>
+</section></main>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)},sig={};
+function opts(id,list,names){
+  var el=$(id),k=list.join();if(sig[id]===k)return;sig[id]=k;
+  var v=el.value;el.textContent='';
+  list.forEach(function(x){el.add(new Option(names&&names[x]||x,x))});
+  if(list.indexOf(v)>=0)el.value=v;
+}
+function src(el,u){if(el.dataset.u!==u){el.dataset.u=u;el.hidden=!u;if(u)el.src=u}}
+function draw(){
+  var w=$('edit').contentWindow,d;
+  try{d=w.QYW_EDITOR.draft()}catch(e){return}
+  if(!d||!d.work)return;
+  var C=w.QYW_CUSTOM,op=d.tab==='openings'&&d.work.openings[0],c=d.work.characters[d.selIdx];
+  if(op)c=d.work.characters.filter(function(x){return x.id===op.chars[0]})[0];
+  var bgs=w.eval('AI_BG_NAMES');opts('sBg',bgs);
+  var files=c&&c.spritePrefix?d.files(c.spritePrefix):[];
+  var fits=[],exs=[];files.forEach(function(f){var p=f.split('_');if(fits.indexOf(p[2])<0)fits.push(p[2])});
+  var names=Object.assign({sch:'校服',cas:'便服',rst:'运动服',jul:'戏服',mad:'男娘装'},C.outfits());
+  opts('sFit',fits,names);
+  files.forEach(function(f){var p=f.split('_');if(p[2]===$('sFit').value)exs.push(p[3])});
+  opts('sEx',exs,C.exprs());
+  var base=function(u){return u?new URL(u,w.location.href).href:''};
+  src($('bg'),base(w.assetV('assets/bg/'+(op?op.place:$('sBg').value)+'.webp').replace('assets/bg/cg_','assets/cg/cg_')));
+  src($('spr'),exs.length?base(w.assetV('assets/sprites/spr_'+c.spritePrefix+'_'+$('sFit').value+'_'+$('sEx').value+'.webp')):'');
+  $('nm').textContent=c?c.name:'';
+  $('tx').textContent=$('line').value||(op?op.event:c?(c.speech||c.persona):'');
+  var th=(C.brand().theme)||{};
+  $('box').style.background=th.panel?th.panel+'e6':'';$('nm').style.color=th.accent||'';$('tx').style.color=th.text||'';
+}
+function mode(play){
+  $('stage').hidden=$('tools').hidden=play;$('game').hidden=$('reload').hidden=!play;
+  $('mPlay').classList.toggle('on',play);$('mPrev').classList.toggle('on',!play);
+  if(play)$('game').src='index.html';else $('game').removeAttribute('src');
+}
+$('mPlay').onclick=function(){mode(true)};$('mPrev').onclick=function(){mode(false)};
+$('reload').onclick=function(){$('game').src='index.html'};
+setInterval(draw,400);
+})();
+</script></body></html>

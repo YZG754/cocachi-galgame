@@ -69,7 +69,10 @@ var AI_SWAPPABLE=['swq','lxy','xqy','wsy','llc','player']; /* 可性转六位：
 /* ---- 角色锁（state.charLock[id]={pre,post}，开局前由玩家设定）----
    pre=true：原版被锁 → 该角色开局即性转，不可变回；post=true：性转版被锁 → 该角色不可变性；
    pre && post 都 true：该角色本局消失。player 的 both-locked 不会出现，万一出现按 post-only 处理。 */
-function aiLockOf(state,id){if(state&&state.charLock&&state.charLock[id]){var _l=state.charLock[id];if(id==='player'&&_l.pre&&_l.post)return {pre:false,post:true};return {pre:!!_l.pre,post:!!_l.post}}return {pre:false,post:false}}
+function aiLockOf(state,id){
+if(typeof window!=='undefined'&&window.QYW_CUSTOM&&!QYW_CUSTOM.feature('lock'))return {pre:false,post:false};
+if(typeof window!=='undefined'&&window.QYW_CUSTOM&&!QYW_CUSTOM.feature('swap')){var _o=state&&state.charLock&&state.charLock[id];var _p=!!(_o&&_o.pre);return {pre:_p,post:_p}} /* 无性转：禁用原版=整个角色不出场 */
+if(state&&state.charLock&&state.charLock[id]){var _l=state.charLock[id];if(id==='player'&&_l.pre&&_l.post)return {pre:false,post:true};return {pre:!!_l.pre,post:!!_l.post}}return {pre:false,post:false}}
 function aiIsGone(state,id){if(id==='player')return false;var _l=aiLockOf(state,id);return _l.pre&&_l.post}
 function aiLockBlocksSwap(state,id,toSwapped){if(aiIsGone(state,id))return true;var _l=aiLockOf(state,id);if(toSwapped&&_l.post)return true;if(!toSwapped&&_l.pre)return true;return false}
 /* 两版都锁（本局不存在）的角色 id 列表；扮演角色就是主角，永不算消失 */
@@ -240,7 +243,8 @@ function callTool(name,args,ctx){
         if(id==='llc'){
           var curO=aiSlotOutfit(ctx.state,'llc')||'sch', V0=B.getV?B.getV():null;
           _girl=(ctx.state&&ctx.state.sex==='g')||(V0&&V0.sex==='g');
-          if(args.swapped!==undefined&&args.swapped!==null){
+          if(typeof window!=='undefined'&&window.QYW_CUSTOM&&!QYW_CUSTOM.feature('swap'))args.swapped=undefined;
+if(args.swapped!==undefined&&args.swapped!==null){
             var _toGirl=(args.swapped===true||args.swapped==='true');
             if(_girl!==_toGirl){
               /* 角色锁：只在真的要变性时才拦（目标性别和现在一样时不拦） */
@@ -259,7 +263,7 @@ function callTool(name,args,ctx){
           }
           _outfit=args.outfit||((V0&&V0.cd)?V0.cd:curO);
           if(_outfit==='cas2'){_warn='outfit cas2 已改名为 rst 运动服，已按 rst 处理';_outfit='rst'} /* 老存档/AI 旧叫法兼容 */
-          if(['sch','cas','rst','jul','mad'].indexOf(_outfit)<0){_warn='outfit 不合法，已保持当前服装：'+_outfit;_outfit=(V0&&V0.cd)?V0.cd:curO}
+          if(['sch','cas','rst','jul','mad'].indexOf(_outfit)<0&&!(typeof window!=='undefined'&&window.QYW_CUSTOM&&window.QYW_CUSTOM.outfits()[_outfit])){_warn='outfit 不合法，已保持当前服装：'+_outfit;_outfit=(V0&&V0.cd)?V0.cd:curO}
           if(_girl&&(_outfit==='jul'||_outfit==='mad')){_warn='女生版陆临川没有 '+_outfit+' 立绘，已改用校服';_outfit='sch'}
           if(EXPRESSIONS.indexOf(ex)<0)ex='nrm';
           var okEx=(AI_CY_OUTFIT_EXPR[_outfit]||EXPRESSIONS);
@@ -342,7 +346,9 @@ function callTool(name,args,ctx){
           }
           if(allowed.indexOf(ex)<0)ex='nrm';
           if(EXPRESSIONS.indexOf(ex)<0&&allowed.indexOf(ex)<0)ex='nrm';
-          if(id==='player'&&!(ctx.state&&ctx.state.roleplay))_outfit='cas'; /* 原创主角只有便服 cas 一种服装；扮演模式下所扮角色穿自己的衣服，不强塞 */
+          if(id==='player'&&!(ctx.state&&ctx.state.roleplay))_outfit='cas';
+          var _cfit=!!(typeof window!=='undefined'&&window.QYW_CUSTOM&&args.outfit&&window.QYW_CUSTOM.outfits()[args.outfit]);
+          if(_cfit){_outfit=args.outfit;_warn=''} /* 玩家自定义服装：任何角色可穿 */ /* 原创主角只有便服 cas 一种服装；扮演模式下所扮角色穿自己的衣服，不强塞 */
         }
         /* ---- 双槽位：所有角色一视同仁，position 直接定边 ----
            已在场：不写 position 留原位，写了就换到那一边（那一边有人就请他下场，不挤到对面）。
@@ -363,15 +369,15 @@ function callTool(name,args,ctx){
         }else{
           for(var j=slots.length-1;j>=0;j--)if(slots[j].side===side&&slots[j].id!==id){replaced=slots[j].id;slots.splice(j,1)}
         }
-        if(exSlot){exSlot.e=ex;exSlot.side=side;if(id==='llc'||id==='player'||id==='xqy'||id==='swq')exSlot.o=_outfit;if(_ghost)exSlot.g=1;else delete exSlot.g}
-        else{var _en={id:id,e:ex,side:side};if(id==='llc'||id==='player'||id==='xqy'||id==='swq')_en.o=_outfit;if(_ghost)_en.g=1;slots.push(_en)}
+        if(exSlot){exSlot.e=ex;exSlot.side=side;if(id==='llc'||id==='player'||id==='xqy'||id==='swq'||_cfit)exSlot.o=_outfit;if(_ghost)exSlot.g=1;else delete exSlot.g}
+        else{var _en={id:id,e:ex,side:side};if(id==='llc'||id==='player'||id==='xqy'||id==='swq'||_cfit)_en.o=_outfit;if(_ghost)_en.g=1;slots.push(_en)}
         /* 兜底去重：同一个角色（按基础代号）只留刚更新的这一条，旧的删掉，台上永远不会出现两个人 */
         var _curSlot=exSlot||slots[slots.length-1];
         for(var _di=slots.length-1;_di>=0;_di--)if(slots[_di]!==_curSlot&&aiBaseId(slots[_di].id)===aiBaseId(id))slots.splice(_di,1);
         if(B.setSprite)B.setSprite(id,ex,side,_outfit||undefined,_ghost||undefined);
         var rr={id:id,expression:ex,position:side==='r'?'right':'left',swapped:id==='llc'?_girl:isSw};
         if(_ghost)rr.ghost=true;
-        if(id==='llc'||id==='player'||id==='xqy'||id==='swq'){rr.outfit=_outfit;if(_genderChanged)rr.genderChanged=true}
+        if(id==='llc'||id==='player'||id==='xqy'||id==='swq'||_cfit){rr.outfit=_outfit;if(_genderChanged)rr.genderChanged=true}
         if(replaced)rr.replaced=replaced;
         if(_warn)rr.warn=_warn;
         return ok(rr);

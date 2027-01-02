@@ -414,6 +414,7 @@ aiShowMenu(); /* 正常模式的菜单栏也回来：台词出现时和剧本模
 aiSyncPotionBtn(); /* m13：状态变了，同步一次药水按钮 */
 var fast=aiSkipTurn;aiSkipTurn=false;aiFFOn=!!fast; /* 快进只管本回合：进回合时接管，播完就清掉 */
 var i=0;
+if(window.QYW_VOICE&&!fast)QYW_VOICE.prefetch(lines);
 (function next(){
 if(i>=lines.length){aiFFOn=false;aiSkipTurn=false;aiSyncSkipBtn();if(done)done();return}
 var ln=lines[i++];
@@ -423,6 +424,7 @@ var ln=lines[i++];
    结果进 turn._plotResults（映射后，不带图 url）和 turn._lineResults（只含台词级那份，
    播完给剧情记录打补丁用）。 */
 function playLine(){
+if(window.QYW_VOICE){if(fast)QYW_VOICE.stop();else QYW_VOICE.speak(ln)}
 var _B=aiBridge(); /* 说话那边的立绘亮着、另一边压暗；旁白时两边都亮回来 */
 if(_B&&_B.dimSpeaker)_B.dimSpeaker(ln.kind==='speak'?ln.speaker:'');
 var pages=[ln.text]; /* 整条一页打完：一条就是一条、不按字数分页；单条太长时靠框内换行 + 打字自动滚动显示完（旧存档的长句也一样整条显示） */
@@ -2127,7 +2129,7 @@ b.onclick=function(e){e.stopPropagation();if(rw.id==='llc')aiPotion();else aiPot
 list.appendChild(b);
 });
 }
-function aiPotionOpen(){
+function aiPotionOpen(){if(window.QYW_CUSTOM&&!QYW_CUSTOM.feature('swap'))return;
 if(!AIS)return;
 if(!aiPotionAllowed()){aiToast('选选项的时候才能用药水',1);return}
 aiRenderPotion();
@@ -2217,7 +2219,7 @@ if(!(l.pre&&l.post))return false;
 }
 return !!(nl&&nl.pre&&nl.post);
 }
-function aiAnyLocks(){for(var k in aiCharLocks){var l=aiCharLocks[k];if(l&&(l.pre||l.post))return true}return false}
+function aiAnyLocks(){if(window.QYW_CUSTOM&&!QYW_CUSTOM.feature('lock'))aiCharLocks={};for(var k in aiCharLocks){var l=aiCharLocks[k];if(l&&(l.pre||l.post))return true}return false}
 /* 锁或扮演一变，已生成的开局就作废：固定开局人物是写死的、直接禁用；AI 现编立刻按新设置重新生成开场。
    不然开始游戏用的还是改之前的开局——被锁的人还在开局里说话、扮演的人还被当成 NPC。 */
 function aiSetupChanged(){
@@ -2303,6 +2305,7 @@ aiCustomFormRead();
 var aiRoleSel=null;
 var aiRoleCollapsed=true; /* 角色扮演是折叠菜单：默认收起，只显示当前扮演谁；默认就是原创主角 */
 function aiRenderRolePick(){
+if(window.QYW_CUSTOM&&!QYW_CUSTOM.feature('role'))aiRoleSel=null;
 var box=aiEl('aiRolePick');if(!box)return;
 var sec=aiEl('aiRoleSec');
 if(sec)sec.style.display='';
@@ -2404,6 +2407,7 @@ if(tx)tx.value=aiCustomDraft.text||'';
 if(box)box.querySelectorAll('input[type=checkbox]').forEach(function(c){c.checked=(aiCustomDraft.chars||[]).indexOf(c.value)>=0});
 }
 function aiSetOpenMode(m){
+if(m==='custom'&&window.QYW_CUSTOM&&!QYW_CUSTOM.feature('custom'))return;
 aiCustomFormRead(); /* 切模式前先把正在写的草稿存下来，别丢了 */
 var _fixBlocked=(m==='fixed'&&(aiRoleSel||aiAnyLocks()));
 if(_fixBlocked){aiToast('锁了角色或选了扮演角色，不能用固定开局（固定开局的人物是写死的），已切回 AI 现编',1);m='ai'}

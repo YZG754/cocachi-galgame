@@ -6,7 +6,7 @@ var TRK_ZH={Upbeat1:'明快日常一',Upbeat2:'明快日常二',Upbeat3:'活力'
 /* 素材版本号 QYW_BUILD：由 tools/gen-precache.js 按 precache 版本自动盖戳（脚本算哈希时把这一行按空值归一化，不会自引用）。
    本地素材 URL 统一经 assetV 带上 ?v=<版本>：同名文件换了内容、版本一变就是新地址，浏览器 HTTP 缓存里的旧图自然作废；
    版本为空（没盖戳）时不加参数，和旧行为一致。外链 / data / blob 不动。 */
-var QYW_BUILD='bf2171a973';
+var QYW_BUILD='58ce8b45a1';
 function assetV(u){if(!u||typeof u!=='string')return u;var cu=window.QYW_CUSTOM&&window.QYW_CUSTOM.url(u);if(cu)return cu;if(/^(https?:)?\/\//.test(u)||u.indexOf('data:')===0||u.indexOf('blob:')===0)return u;if(!QYW_BUILD)return u;return u+(u.indexOf('?')<0?'?v=':'&v=')+QYW_BUILD}
 window.assetV=assetV;
 function img(n){if(ASSETS&&ASSETS[n])return assetV(ASSETS[n]);var d=n.indexOf('spr_')===0?'sprites':n.indexOf('cg_')===0?'cg':'bg';return assetV('assets/'+d+'/'+n+'.webp')}
@@ -46,7 +46,7 @@ function insets(){var c=getComputedStyle($('safe'));return{t:parseFloat(c.paddin
 function fit(){
   var w=window.innerWidth,h=window.innerHeight,ins=insets();
   var portrait=h>w;
-  ROT=portrait&&settings.rot==1;
+  ROT=portrait&&settings.rot==1&&!/[?&]studio=1/.test(location.search); /* 编辑器左栏是竖长条，不能旋转 */
   var hint=portrait&&!ROT;
   $('rot').classList.toggle('on',hint);
   var aw=w-ins.l-ins.r,ah=h-ins.t-ins.b-(hint?44:0);
@@ -225,7 +225,7 @@ function slotFile(slot){
       /* 借了别人的立绘前缀（或编辑器新增角色）：按前缀拼文件名，服装/表情缺了逐级回退 */
       var _pf=(V.swp&&V.swp[slot.id])?_ed.swappedPrefixOf(slot.id):_ed.prefixOf(slot.id);
       var _outs=[slot.o||'sch','sch','cas'],_exprs=[slot.e,'nrm','hap'],_cand=[];
-      _outs.forEach(function(o){_exprs.forEach(function(e){var n='spr_'+_pf+'_'+o+'_'+e;if(_cand.indexOf(n)<0&&!NBAD[n])_cand.push(n)})});
+      _outs.forEach(function(o){_exprs.forEach(function(e){var n='spr_'+_pf+'_'+o+'_'+e;if(_cand.indexOf(n)<0&&!NBAD[n]&&(!window.QYW_CUSTOM||!/^u/.test(_pf)||QYW_CUSTOM.has(n)))_cand.push(n)})});
       return _cand[0]||null;
     }
   }
@@ -373,7 +373,7 @@ window.QYW_AI={
   setAffCap:function(id,cap){aiAffCaps[id]=cap}, /* setAffectionCap：调单人好感上限（40~100） */
   getAff:function(id){return id==='llc'?(V.aff||0):(AIAFF[id]||0)},
   initV:function(o){V=Object.assign({},o);updHud()},
-  setSprite:function(id,e,side,outfit,ghost){side=(side==='r')?'r':'l';var s={id:id,e:e||'nrm'};if((id==='llc'||id==='player'||id==='xqy'||id==='swq')&&outfit)s.o=outfit;if(ghost)s.g=1; /* 虚影：被提到的人露脸用，半透明去色，一眼看出不在场 */var _o=side==='r'?'l':'r';if(cur.slots[_o]&&slotBase(cur.slots[_o].id)===slotBase(id)){cur.slots[_o]=null;hideSlot(_o)} /* 同一个人不能同时占两边：写新边前先清掉另一边的同一个人（换边/性转代号时旧边会残留，两边同时显示同一张立绘），按基础代号比 */cur.slots[side]=s;showSlot(side)},
+  setSprite:function(id,e,side,outfit,ghost){side=(side==='r')?'r':'l';var s={id:id,e:e||'nrm'};if((id==='llc'||id==='player'||id==='xqy'||id==='swq'||(window.QYW_CUSTOM&&QYW_CUSTOM.outfits()[outfit]))&&outfit)s.o=outfit;if(ghost)s.g=1; /* 虚影：被提到的人露脸用，半透明去色，一眼看出不在场 */var _o=side==='r'?'l':'r';if(cur.slots[_o]&&slotBase(cur.slots[_o].id)===slotBase(id)){cur.slots[_o]=null;hideSlot(_o)} /* 同一个人不能同时占两边：写新边前先清掉另一边的同一个人（换边/性转代号时旧边会残留，两边同时显示同一张立绘），按基础代号比 */cur.slots[side]=s;showSlot(side)},
   hideSprite:function(a){if(a==='l'||a==='r'){cur.slots[a]=null;hideSlot(a);return}['l','r'].forEach(function(side){if(cur.slots[side]&&cur.slots[side].id===a){cur.slots[side]=null;hideSlot(side)}})},
   dimSpeaker:function(w){slotDim(w)},
   setWeather:setWeather, /* 天气粒子 + 时间滤镜（AI 模式 setWeather 工具） */
@@ -465,7 +465,7 @@ function renderAff(){
   if(!affTab||_tabs.indexOf(affTab)<0)affTab=topAffId(); /* 好感页默认页签：好感最高的人 */
   if(typeof V!=='undefined'&&V&&V.roleplayChar&&affTab===V.roleplayChar)affTab=_tabs.filter(function(t){return t!==V.roleplayChar})[0]; /* 扮演模式：默认页签不能是自己 */
   if(affGone(affTab))affTab=_tabs.filter(function(t){return !affGone(t)&&!(V&&V.roleplayChar&&t===V.roleplayChar)})[0]||_tabs[0]; /* 角色锁：默认页签不能是消失的人 */
-  var id=affTab, isMain=id==='llc'&&!!(window.CHARACTERS&&CHARACTERS.llc);
+  var id=affTab, isMain=false; /* 好感是全局玩法：所有角色同一套页面与档位 */
   var name=id?npcName(id):'暂无可攻略角色';
   var a=isMain?(V.aff||0):(window.QYW_AI&&QYW_AI.getAff?QYW_AI.getAff(id):0);
   var cap=(window.QYW_AI&&window.QYW_AI.getAffCap)?window.QYW_AI.getAffCap(id):AFF_MAX; /* 各人好感上限（默认 72，setAffectionCap 可改） */
@@ -570,7 +570,8 @@ function toTitle(){
 refreshTitle();
 var pg='m';
 function setHint(){
-  $('cp').innerHTML='你是刚转学到临溪高级中学二年四班的新同学，故事从你开始。<br>开局由你自己选；之后会遇到谁、走向哪里，都看你的选择。<br><small>男生、女生的剧情有不同的台词和专属小场景。</small>';
+  var _bi=window.QYW_CUSTOM?QYW_CUSTOM.brand().intro:'';
+  if(_bi)$('cp').textContent=_bi;else $('cp').innerHTML='你是刚转学到临溪高级中学二年四班的新同学，故事从你开始。<br>开局由你自己选；之后会遇到谁、走向哪里，都看你的选择。<br><small>男生、女生的剧情有不同的台词和专属小场景。</small>';
 }
 function toSetup(){openScr('setup');var lp=jget('qyw_last',null);if(lp&&!$('pn').value){$('pn').value=lp.pn||'';(lp.pg==='f'?$('gf'):$('gm')).onclick()}setHint();if(!IS_TOUCH)$('pn').focus();playBgm('Upbeat1')}
 /* 内容提示：首次开始游戏前出现一次（设备本地记录 qyw_cn，不随存档导出） */

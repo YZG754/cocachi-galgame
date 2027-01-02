@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const root = path.join(__dirname, '..');
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/ai-config.js', 'js/custom.js', 'js/ai-engine.js', 'js/ai-tools.js', 'js/ai-ui.js', 'js/editor.js',
+  'js/ai-config.js', 'js/custom.js', 'editor.html', 'js/gen.js', 'js/ai-engine.js', 'js/ai-tools.js', 'js/ai-ui.js', 'js/editor.js', 'js/voice.js', 'js/plaza.js',
   'js/config.js', 'js/data/ai-assets.js', 'js/data/announcements.js',
   'js/data/characters.js', 'js/data/story-bible.js', 'js/dsl.js',
   'js/engine.js', 'icons/apple-touch-icon.png', 'icons/icon-192.png',
