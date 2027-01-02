@@ -573,6 +573,145 @@ function renderEndings(){
 }
 var TYPE_NAME={bg:'背景',cg:'CG',bgm:'音乐',sprite:'立绘'};
 var EXPRS=['nrm','hap','shy','sur','ann','irr','dis','cry','cnf','thk','daz','cur'];
+/* ---------- 一键生成立绘（单角色 / 全部角色批量 / 重生成） ---------- */
+var EXPR_CN={nrm:'常态',hap:'微笑',shy:'害羞',sur:'惊讶',ann:'生气',irr:'不耐烦',dis:'嫌弃',cry:'哭',cnf:'疑惑',thk:'思考',daz:'茫然',cur:'好奇'};
+var GEN={items:[],running:false,paused:false,queue:[],done:0,total:0,fails:[],targetPrefix:'',tol:60,bg:'green'};
+function genPrompt(c,expr,look){
+  var bg=GEN.bg==='white'?'纯白色':'纯绿色（#00FF00）';
+  return 'galgame 视觉小说角色立绘，半身像（腰部以上），人物居中正面站立，'+(c.gender==='女'?'少女':c.gender==='男'?'少年':'人物')+
+    '，'+(look||c.look||c.persona||c.role||'')+'。表情：'+EXPR_CN[expr]+'。日系动漫风格，线条干净，色彩明亮，'+
+    '背景必须是完全均匀的'+bg+'纯色背景，不要任何场景、道具、文字、水印、阴影，方便抠图。';
+}
+function genFetchImage(prompt){
+  var cfg=null;try{cfg=aiCfgGet('img')}catch(e){}
+  if(cfg&&cfg.apiKey&&cfg.base&&cfg.model&&typeof AI_ENGINE!=='undefined'){
+    return AI_ENGINE.callImage(prompt,cfg,null,'1024x1024').then(function(r){return fetch(r.url)}).then(function(r){
+      if(!r.ok)throw new Error('下载生成图片失败（'+r.status+'）');return r.blob();
+    });
+  }
+  /* 无 Key：免费通道 pollinations */
+  var url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=1024&height=1024&nologo=true&seed='+Math.floor(Math.random()*1e9);
+  return fetch(url).then(function(r){
+    if(!r.ok)throw new Error('免费生图通道返回 '+r.status+'，稍后再试或在设置里填图片 API Key');
+    return r.blob();
+  }).catch(function(e){
+    if(/免费生图/.test(e.message))throw e;
+    throw new Error('生图失败：连不上生图服务（'+e.message+'）。可在设置里填图片 API Key 后重试');
+  });
+}
+function blobToImage(blob){
+  return new Promise(function(ok,no){
+    var img=new Image(),u=URL.createObjectURL(blob);
+    img.onload=function(){ok(img)};img.onerror=function(){URL.revokeObjectURL(u);no(new Error('图片解码失败'))};
+    img.src=u;
+  });
+}
+/* 色键抠图：采样四角平均色为背景色，容差内透明、边缘羽化 */
+function chromaKey(img,tol){
+  var w=img.naturalWidth,h=img.naturalHeight,cv=document.createElement('canvas');
+  cv.width=w;cv.height=h;
+  var ctx=cv.getContext('2d');ctx.drawImage(img,0,0);
+  var d=ctx.getImageData(0,0,w,h),px=d.data,pts=[[2,2],[w-3,2],[2,h-3],[w-3,h-3]],bg=[0,0,0];
+  pts.forEach(function(p){var i=(p[1]*w+p[0])*4;bg[0]+=px[i]/4;bg[1]+=px[i+1]/4;bg[2]+=px[i+2]/4});
+  var feather=40;
+  for(var i=0;i<px.length;i+=4){
+    var dr=px[i]-bg[0],dg=px[i+1]-bg[1],db=px[i+2]-bg[2];
+    var dist=Math.sqrt(dr*dr+dg*dg+db*db);
+    if(dist<tol)px[i+3]=0;
+    else if(dist<tol+feather)px[i+3]=Math.round(px[i+3]*(dist-tol)/feather);
+  }
+  ctx.putImageData(d,0,0);
+  return cv;
+}
+function canvasBlob(cv){return new Promise(function(ok){cv.toBlob(ok,'image/png')})}
+function genOne(c,expr,look){
+  return genFetchImage(genPrompt(c,expr,look)).then(blobToImage).then(function(img){
+    return {charId:c.id,charName:c.id==='player'?'主角':c.name,expr:expr,img:img,mode:'cut',use:true};
+  });
+}
+function genRenderPreview(){
+  var box=el('edGenPrev');if(!box)return;
+  if(!GEN.items.length){box.innerHTML='';return}
+  box.innerHTML='<div class="ed-note">预览：左边原图，右边抠图结果（棋盘格=透明）。抠得不满意可调容差重抠，或切「卡片模式」不抠图直接用；取消勾选的不会存。确认后存入素材库并自动给角色换上这套立绘（记得最后点保存并刷新生效）。</div>'+
+    GEN.items.map(function(it,i){
+      return '<div class="ed-card"><div class="ed-card-h"><b>'+esc(it.charName)+' · '+EXPR_CN[it.expr]+'</b>'+
+      '<label><input type="checkbox" data-genuse="'+i+'"'+(it.use?' checked':'')+'> 存这张</label></div>'+
+      '<div class="ed-genimgs"><img data-genorig="'+i+'" alt="原图"><img data-gencut="'+i+'" class="ed-checker" alt="抠图"></div>'+
+      '<div class="ed-row"><button class="dbtn" data-genmode="'+i+'">'+(it.mode==='cut'?'切卡片模式（不抠图）':'切抠图模式')+'</button>'+
+      '<button class="dbtn" data-genredo="'+i+'">重抽这张</button></div></div>';
+    }).join('')+
+    '<div class="ed-row"><button class="dbtn ed-save" id="edGenSave">✔ 确认存入素材库</button></div>';
+  GEN.items.forEach(function(it,i){
+    var o=box.querySelector('[data-genorig="'+i+'"]'),cu=box.querySelector('[data-gencut="'+i+'"]');
+    o.src=it.img.src;
+    cu.src=it.mode==='cut'?chromaKey(it.img,GEN.tol).toDataURL('image/png'):it.img.src;
+    cu.classList.toggle('ed-checker',it.mode==='cut');
+  });
+  box.querySelectorAll('[data-genuse]').forEach(function(cb){cb.onchange=function(){GEN.items[+cb.dataset.genuse].use=cb.checked}});
+  box.querySelectorAll('[data-genmode]').forEach(function(b){b.onclick=function(){
+    var it=GEN.items[+b.dataset.genmode];it.mode=it.mode==='cut'?'card':'cut';genRenderPreview();
+  }});
+  box.querySelectorAll('[data-genredo]').forEach(function(b){b.onclick=function(){
+    var i=+b.dataset.genredo,it=GEN.items[i],c=work.characters.filter(function(x){return x.id===it.charId})[0];
+    b.disabled=true;b.textContent='重抽中…';
+    genOne(c,it.expr,el('edGenLook').value.trim()).then(function(nit){GEN.items[i]=nit;genRenderPreview()})
+      .catch(function(e){b.disabled=false;b.textContent='重抽这张';showErr(e.message)});
+  }});
+  el('edGenSave').onclick=genSave;
+}
+function genSave(){
+  var use=GEN.items.filter(function(it){return it.use});
+  if(!use.length){showErr('没有勾选要存的图');return}
+  /* 按角色分组：重生成复用旧前缀覆盖，否则新前缀 */
+  var byChar={};
+  use.forEach(function(it){(byChar[it.charId]=byChar[it.charId]||[]).push(it)});
+  var jobs=[];
+  Object.keys(byChar).forEach(function(cid){
+    var c=work.characters.filter(function(x){return x.id===cid})[0];
+    var prefix=(GEN.targetPrefix&&Object.keys(byChar).length===1)?GEN.targetPrefix:('u'+Date.now().toString(36)+cid.replace(/[^a-z0-9]/g,'').slice(0,4)+'z');
+    byChar[cid].forEach(function(it){
+      var p=it.mode==='cut'?canvasBlob(chromaKey(it.img,GEN.tol)):canvasBlob((function(){var cv=document.createElement('canvas');cv.width=it.img.naturalWidth;cv.height=it.img.naturalHeight;cv.getContext('2d').drawImage(it.img,0,0);return cv})());
+      jobs.push(p.then(function(blob){
+        return ['sch','cas'].reduce(function(ch,o){
+          return ch.then(function(){return CUS.add({type:'sprite',name:'spr_'+prefix+'_'+o+'_'+it.expr,
+            label:c.id==='player'?'主角':c.name,
+            desc:'AI生成立绘：'+(c.id==='player'?'主角':c.name)+'（'+cid+'）'+EXPR_CN[it.expr]+(it.mode==='card'?'，卡片模式未抠图':'')},blob)});
+        },Promise.resolve());
+      }));
+    });
+    if(c)c.spritePrefix=prefix;
+  });
+  Promise.all(jobs).then(function(){
+    addCustomPrefixes();GEN.items=[];GEN.targetPrefix='';setDirty(true);showErr('');
+    alert('已存入素材库并给角色换上新立绘，点「保存并刷新生效」后正式生效');
+    renderAll();
+  }).catch(function(e){showErr('存入失败：'+e.message)});
+}
+function genProgress(){
+  var bar=el('edGenBar'),txt=el('edGenProg');
+  if(bar)bar.style.width=(GEN.total?Math.round(GEN.done/GEN.total*100):0)+'%';
+  if(txt)txt.textContent=GEN.total?('进度 '+GEN.done+' / '+GEN.total+(GEN.fails.length?'，失败 '+GEN.fails.length+' 张（已跳过）':'')):'';
+}
+function genRunQueue(){
+  if(!GEN.queue.length){
+    GEN.running=false;genProgress();genRenderPreview();
+    if(GEN.fails.length)showErr('有 '+GEN.fails.length+' 张生成失败已跳过：'+GEN.fails.slice(0,3).join('；'));
+    return;
+  }
+  if(GEN.paused)return;
+  var job=GEN.queue.shift();
+  genOne(job.c,job.expr,job.look).then(function(it){GEN.items.push(it)})
+    .catch(function(e){GEN.fails.push(job.c.name+EXPR_CN[job.expr]+'：'+e.message)})
+    .then(function(){GEN.done++;genProgress();genRenderPreview();genRunQueue()});
+}
+function genStart(chars,exprs,look){
+  if(GEN.running){showErr('正在生成中，先暂停或等它跑完');return}
+  if(!exprs.length){showErr('至少勾选一个表情');return}
+  GEN.items=[];GEN.fails=[];GEN.done=0;GEN.paused=false;GEN.running=true;
+  GEN.queue=[];
+  chars.forEach(function(c){exprs.forEach(function(e){GEN.queue.push({c:c,expr:e,look:c===chars[0]&&chars.length===1?look:(c.look||'')})})});
+  GEN.total=GEN.queue.length;genProgress();genRenderPreview();genRunQueue();
+}
 function renderAssets(){
   var box=el('edAssets');if(!box)return;
   var b=CUS.brand(),groups={};
@@ -590,8 +729,24 @@ function renderAssets(){
     field('给 AI 的说明（背景、CG、音乐什么时候用）','<input class="ed-in" id="edDesc">')+
     field('选择文件','<input class="ed-in" type="file" id="edFile" multiple accept="image/*,audio/*">','立绘可一次选多张表情，文件名以表情代号结尾（'+EXPRS.join(' ')+'），如 xiaoman_hap.png；必须有一张 nrm（只选一张时自动当作 nrm）。建议用透明背景。')+
     '<button class="dbtn" id="edUp">上传</button></div>'+
+    '<div class="ed-card"><div class="ed-card-h"><b>✨ 一键生成立绘</b></div>'+
+    '<div class="ed-note">按角色外貌自动生成立绘：纯色背景生成后浏览器内色键抠图，预览确认再存。优先用设置里的图片 API Key，没填 Key 时走免费通道（质量和速度看运气）。全部角色批量生成会逐个角色逐个表情排队，失败自动跳过。</div>'+
+    field('角色','<select class="ed-in" id="edGenChar">'+work.characters.map(function(c){return '<option value="'+c.id+'">'+esc(c.id==='player'?'主角（你）':c.name)+'</option>'}).join('')+'</select>')+
+    field('外貌描述（默认带角色 look，可改）','<textarea class="ed-in ed-ta" id="edGenLook" rows="3"></textarea>')+
+    '<div class="ed-f"><span>表情（可多选批量）</span><div class="ed-checks" id="edGenExprs">'+
+      ['nrm','hap','shy','sur','ann'].map(function(e){return '<label><input type="checkbox" value="'+e+'"'+(e==='nrm'||e==='hap'?' checked':'')+'> '+EXPR_CN[e]+'</label>'}).join('')+'</div></div>'+
+    '<div class="ed-grid2">'+
+    field('背景色（抠图用）','<select class="ed-in" id="edGenBg"><option value="green">纯绿</option><option value="white">纯白</option></select>')+
+    field('抠图容差（越大抠得越狠）','<input class="ed-in" type="range" id="edGenTol" min="10" max="160" value="'+GEN.tol+'">')+
+    '</div>'+
+    '<div class="ed-row"><button class="dbtn" id="edGenOne">✨ 生成这个角色</button>'+
+    '<button class="dbtn" id="edGenAll">✨ 全部角色一键生成</button>'+
+    '<button class="dbtn" id="edGenPause">⏸ 暂停</button></div>'+
+    '<div class="ed-genbarwrap"><div class="ed-genbar" id="edGenBar"></div></div><div id="edGenProg" class="ed-note"></div>'+
+    '<div id="edGenPrev"></div></div>'+
     Object.keys(groups).map(function(k){var g=groups[k];
-      return '<div class="ed-card"><div class="ed-card-h"><b>'+TYPE_NAME[g.type]+' · '+esc(g.label)+(g.type==='sprite'?'（'+g.names.length+' 张）':'')+'</b><button class="dbtn warn" data-del="'+esc(k)+'">删除</button></div></div>';
+      return '<div class="ed-card"><div class="ed-card-h"><b>'+TYPE_NAME[g.type]+' · '+esc(g.label)+(g.type==='sprite'?'（'+g.names.length+' 张）':'')+'</b><button class="dbtn warn" data-del="'+esc(k)+'">删除</button></div>'+
+        (g.type==='sprite'?'<div class="ed-row"><button class="dbtn" data-regen="'+esc(k)+'">✨ 重生成</button><label class="dbtn ed-file">⬆ 导入替换<input type="file" multiple accept="image/*" hidden data-replace="'+esc(k)+'"></label></div>':'')+'</div>';
     }).join('');
   el('edBrand').onclick=function(){
     var v={};box.querySelectorAll('[data-f]').forEach(function(i){v[i.dataset.f]=i.value.trim()});
@@ -623,6 +778,62 @@ function renderAssets(){
       addCustomPrefixes();showErr('');renderAll();
     }).catch(function(){showErr('上传失败：浏览器存储不可用或空间不足')});
   };
+  /* 一键生成立绘 wiring */
+  var genChar=el('edGenChar'),genLook=el('edGenLook');
+  function syncLook(){var c=work.characters.filter(function(x){return x.id===genChar.value})[0];genLook.value=c?(c.look||''):''}
+  genChar.onchange=syncLook;syncLook();
+  el('edGenBg').onchange=function(){GEN.bg=this.value};
+  el('edGenTol').oninput=function(){GEN.tol=+this.value;genRenderPreview()};
+  function pickedExprs(){return Array.prototype.slice.call(el('edGenExprs').querySelectorAll('input:checked')).map(function(i){return i.value})}
+  el('edGenOne').onclick=function(){
+    var c=work.characters.filter(function(x){return x.id===genChar.value})[0];
+    GEN.targetPrefix='';genStart([c],pickedExprs(),genLook.value.trim());
+  };
+  el('edGenAll').onclick=function(){
+    if(!confirm('给全部 '+work.characters.length+' 个角色逐个生成立绘？表情 '+pickedExprs().length+' 种，共 '+(work.characters.length*pickedExprs().length)+' 张，可能要等几分钟（用自己的 Key 会产生费用）。'))return;
+    GEN.targetPrefix='';genStart(work.characters.slice(),pickedExprs(),'');
+  };
+  el('edGenPause').onclick=function(){
+    GEN.paused=!GEN.paused;this.textContent=GEN.paused?'▶ 继续':'⏸ 暂停';
+    if(!GEN.paused&&GEN.running)genRunQueue();
+  };
+  genProgress();genRenderPreview();
+  /* 素材列表：重生成 / 导入替换 */
+  box.querySelectorAll('[data-regen]').forEach(function(btn){
+    btn.onclick=function(){
+      var prefix=btn.dataset.regen,g=groups[prefix];
+      var c=work.characters.filter(function(x){return x.spritePrefix===prefix})[0]||
+            work.characters.filter(function(x){return x.name===g.label})[0];
+      if(!c){showErr('找不到这套立绘对应的角色，先在角色页把这套立绘选给某个角色');return}
+      genChar.value=c.id;syncLook();
+      var exprs=exprsOfPrefix(prefix);
+      el('edGenExprs').querySelectorAll('input').forEach(function(i){i.checked=exprs.indexOf(i.value)>=0});
+      GEN.targetPrefix=prefix;
+      el('edGenOne').scrollIntoView({block:'center'});
+      showErr('');genStart([c],exprs.length?exprs:['nrm'],genLook.value.trim());
+    };
+  });
+  box.querySelectorAll('[data-replace]').forEach(function(inp){
+    inp.onchange=function(){
+      var prefix=inp.dataset.replace,g=groups[prefix];
+      var files=Array.prototype.slice.call(inp.files);inp.value='';
+      if(!files.length)return;
+      if(files.some(function(f){return f.type.indexOf('image/')!==0||f.size>15728640})){showErr('文件类型不对，或单个超过 15MB');return}
+      var got={};
+      files.forEach(function(f){
+        var m=/([a-z]{3})\.[^.]+$/i.exec(f.name),e=m&&m[1].toLowerCase();
+        if(files.length===1)e='nrm';
+        if(EXPRS.indexOf(e)>=0)got[e]=f;
+      });
+      if(!Object.keys(got).length){showErr('文件名要以表情代号结尾（如 xiaoman_hap.png），只选一张时自动当常态 nrm');return}
+      var jobs=[];
+      Object.keys(got).forEach(function(e){['sch','cas'].forEach(function(o){
+        jobs.push(CUS.add({type:'sprite',name:'spr_'+prefix+'_'+o+'_'+e,label:g.label,desc:'导入替换立绘：'+g.label},got[e]));
+      })});
+      Promise.all(jobs).then(function(){addCustomPrefixes();showErr('');alert('已导入替换，刷新页面后新图生效');renderAll()})
+        .catch(function(){showErr('导入替换失败：浏览器存储不可用或空间不足')});
+    };
+  });
   box.querySelectorAll('[data-del]').forEach(function(btn){
     btn.onclick=function(){
       var g=groups[btn.dataset.del];

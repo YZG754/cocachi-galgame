@@ -854,3 +854,8 @@ body{background:#0c0a1a;color:var(--paper);font-family:var(--f-ui);overflow:hidd
 .ed-savebar{flex-wrap:wrap}
 .ed-savebar span{margin-right:auto}
 .ed-savebar .dbtn:disabled{opacity:.4}
+.ed-genimgs{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 14px}
+.ed-genimgs img{height:220px;width:auto;max-width:46%;object-fit:contain;border-radius:12px;background:rgba(255,255,255,.06)}
+.ed-checker{background:repeating-conic-gradient(#3a3560 0% 25%,#241f45 0% 50%) 0 0/24px 24px}
+.ed-genbarwrap{height:14px;border-radius:7px;background:rgba(255,255,255,.1);overflow:hidden;margin:0 0 10px}
+.ed-genbar{height:100%;width:0;background:linear-gradient(90deg,var(--lav),var(--sakura));transition:width .3s}
